@@ -173,11 +173,11 @@ class PlanYurutucu:
 
             alt = UltronContext(raw_input=metin, normalized_input=metin)
             alt.kanal = self.kanal
-            intent = getattr(arac, 'intent', None)
-            if isinstance(intent, (tuple, list)):
-                intent = intent[0] if intent else None
-            if intent:
-                alt.intent = intent
+            # Alan `intentler` (demet). 2 Kas'a kadar `intent` okunuyordu → hep
+            # None → KEYBOARD_INPUT / MEDIA_CONTROL kuralları adımda çalışmıyordu.
+            intentler = getattr(arac, 'intentler', ()) or ()
+            if intentler:
+                alt.intent = intentler[0]
             alt = SecurityAnalyzerLayer().process(alt)
         except Exception as e:
             print(f"[Ultron Plan] Adım güvenlik kontrolü yapılamadı: {e}")

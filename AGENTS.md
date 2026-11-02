@@ -313,7 +313,8 @@ Git izlemesinde OLMAYAN dosyalar: `config.json`, `user_data.json`, `app_cache.js
 | **Göç kaynağı canlıyken göç DURMALI** | `gecmisi_iceri_al` tek seferlik göç sanılıyordu ama arayüz `sohbet_gecmisi`ne yazmaya DEVAM ediyor → her açılışta canlı turlar arşive İKİNCİ kez girdi (1264 geçmiş satırın 635'i ikizdi; alışkanlık/öneri sayıları iki katıydı). Artık canlı kaydın başladığı andan sonraki satırlar alınmıyor; eski ikizler yedek alınıp bir kez temizleniyor (`gecmis_duzeltme_v1`). |
 | **Telegram'da yazılı onay** | Onay beklerken gelen HER mesaj onayı iptal edip yeni komut sayılıyordu: "Evet bilgisayarı kapat" yazan kullanıcı yeniden kart gördü, komut hiç çalışmadı. `telegram_bridge.yazili_onay_coz` SIKI: tek başına onay kelimesi ya da onay + bekleyen komutun AYNISI. "evet ama önce müziği aç" onay DEĞİLDİR. |
 | **edge-tts sessizce eskir (403)** | 2 Kas: 7.2.8 Microsoft'tan `403 Invalid response status` aldı. Masaüstü `seslendir` gTTS'e düştüğü için kimse fark etmedi (ses yalnız "farklı" geldi); Canlı Konuş ve Telegram sesli yanıtı yedeksizdi → telefonda ses HİÇ çalmadı. 7.3.1'e yükseltildi (requirements `>=7.3.1`), iki yola da gTTS yedeği (`tests/test_tts_yedek.py`). Ses kadın/robot gibi gelirse ÖNCE `pip show edge-tts` ile PyPI'daki son sürümü karşılaştır. |
-| **Mikrofondan gelen her cümle komut değildir** | 24 Eyl–3 Eki: TV diyalogları STT'den komut olarak geldi (dinlemeyi neyin açtığı kesinleşmedi — wake ve canlı sohbet kapalıydı; şüpheli: odak ekranında kutu boşken Enter mikrofon butonunu "tıklıyor"). Planner 18 plan üretti, ekrana tıklama/harcama/ses niyetleri tetiklendi. `features/ses_kapisi.py`: sesle gelen, "Ultron" diye başlamayan, **15 kelimeden uzun** cümle hiçbir araç/plan çalıştırmaz (eşik ölçüldü: gerçek komutların en uzunu 13 kelime, ortam cümlelerinin 38/48'i >15). Canlı sohbet kapalıyken hiç işlenmez. **Kapı yalnız sese uygulanır** — yazılan cümle kullanıcınındır. |
+| **Mikrofondan gelen her cümle komut değildir** | 24 Eyl–3 Eki: TV diyalogları STT'den komut olarak geldi (wake ve canlı sohbet kapalıydı; **kaynak 2 Kas'ta doğrulandı:** odak ekranında kutu boşken Enter → tarayıcının örtük gönderimi formun varsayılan düğmesine, yani mikrofon olan `#btn-submit`'e TIKLAMA yollar → dinleme açılır. `ui/focus_web/js/app.js` boş kutuda Enter'ı yutar; `tests/test_odak_enter.py`). Planner 18 plan üretti, ekrana tıklama/harcama/ses niyetleri tetiklendi. `features/ses_kapisi.py`: sesle gelen, "Ultron" diye başlamayan, **15 kelimeden uzun** cümle hiçbir araç/plan çalıştırmaz (eşik ölçüldü: gerçek komutların en uzunu 13 kelime, ortam cümlelerinin 38/48'i >15). Canlı sohbet kapalıyken hiç işlenmez. **Kapı yalnız sese uygulanır** — yazılan cümle kullanıcınındır. |
+| **Araçta alan `intentler` (demet), `intent` YOK** | `getattr(arac, 'intent', None)` hata vermez, hep None döner → sessiz güvenlik açığı. 2 Kas'a kadar `PlanYurutucu._adim_guvenlik` böyle okuyordu: güvenlik katmanının niyete bağlı kuralları (KEYBOARD_INPUT riskli tuş, MEDIA_CONTROL istisnası) plan adımında hiç çalışmadı → çok adımlı komuttaki `klavye_tusu` Alt+F4 ONAYSIZ basılıyordu (araç RISK_GUVENLI, onayı kurala bırakıyor). Ajan (`core/ajan.py`) doğru okuyordu. Kilit: `test_planner` riskli/zararsız tuş + medya adımı. |
 | **Ajan riskli aracı ASLA kendisi çalıştırmaz** | `RISK_ONAY` araçları ve SecurityAnalyzer'ın CONFIRM verdiği her çağrı → ajan DURUR, kartı motora verir, onaylanınca `ctx.onay_komutu` (ajanın kanonik cümlesi) çalışır. Onaydan SONRAKİ adımlar yürütülmez: model onay sonucunu bilmeden devam ederse "gönderdim" der. Güvenlik ölçülemezse (istisna) iş YAPILMAZ, sorulur. |
 | **Buluta ekran/pano/dosya içeriği gitmez** | Hibrit modda `BULUTA_KAPALI` araçları (ekrani_oku, pano_isle, dosya_oku, ekranda_sec/tikla, ekran_takip) Claude'a HİÇ verilmez — OCR içeriğinin Gemini'ye gitmemesi kuralının ajan karşılığı. Kullanıcı bunları isterse komut zaten regex yolunda yerelde karşılanır. |
 | **Claude (Opus 5.5) istek kuralları** | Zorlanmış `tool_choice` (any/tool) **400** döner — kullanılmaz. Düşünme kapatılamaz; hız için `effort: low`. Asistan içeriği (thinking blokları dahil) OLDUĞU GİBİ geri eklenir, konuşma yalnız sona eklenir (bloklar konuşmaya bağlı). Sistem talimatı bayt bayt sabit — saat/hafıza KULLANICI mesajında (önbellek). Reddetme için `fallbacks: "default"` açık. |
@@ -337,7 +338,23 @@ Git izlemesinde OLMAYAN dosyalar: `config.json`, `user_data.json`, `app_cache.js
 
 ---
 
-## 📊 Durum (son güncelleme: 2 Kas 2026 — sohbet modu + izinli inisiyatif + Canlı Konuş; exe DERLENMEDİ)
+## 📊 Durum (son güncelleme: 2 Kas 2026 — sohbet modu + izinli inisiyatif + Canlı Konuş + Faz D güvenlik; exe derlendi)
+
+### 🔐 2 Kas (5) — Faz D: plan adımında niyet geçmiyordu + TV sesinin kaynağı bulundu
+* `core/plan_executor._adim_guvenlik` `arac.intent` okuyordu, alan `intentler` → intent hep
+  None. Etki ölçüldü (araç tablosu): onayı güvenlik KURALINA bırakan tek araç `klavye_tusu`
+  (RISK_GUVENLI + KEYBOARD_INPUT) → plan içindeki Alt+F4 / Ctrl+W onaysız basılıyordu.
+  dosya/WhatsApp/e-posta araçları RISK_ONAY olduğu için etkilenmedi. Ters yönde: medya
+  adımı ("spotify durdur") gereksiz onay kartı açıyordu. Düzeltme `intentler[0]`; önce
+  kırılan 3 test yazıldı (`test_planner`).
+* TV sesi (24 Eyl–3 Eki): şüphe tarayıcıda gerçek Enter ile doğrulandı — boş kutuda Enter
+  örtük gönderim yapıp `#btn-submit`'e (mikrofon) tıklıyor. Kopya sayfada eski kod 1 kez
+  mikrofon açtı, düzeltme 0; gerçek `focus_web` sayfasında boş Enter ×2 → mikrofon yok,
+  fareyle tıklama → mikrofon yolu, dolu Enter → gönderim. Klasik sohbet görünümünde
+  (`chat_view`) bu yol yok. `ses_kapisi` ikinci kat olarak kalıyor.
+* exe derlendi (`python build_and_deploy.py`).
+* ⚠️ Canlıda denenmedi: inisiyatif kartları, Canlı Konuş (Tailscale 2 Kas'ta bilgisayarda
+  KURULU DEĞİLDİ — kullanıcı kuracak), odak ekranı Enter düzeltmesi.
 
 ### 🎙️ 2 Kas (4) — Canlı Konuş: telefonda Ultron'la sesli konuşma (Tailscale)
 Kullanıcı: "telefonda canlı konuşma", "yerel kalsın", "her yerden (Tailscale)". Telegram bot
@@ -723,6 +740,7 @@ istenmeyen bir yan etkidir.
 
 | Tarih | Yapılan | Sonuç |
 |-------|---------|-------|
+| 2 Kas (5) | **🔐 FAZ D.** (1) `plan_executor._adim_guvenlik` `arac.intent` okuyordu (alan `intentler`) → niyete bağlı güvenlik kuralları plan adımında ölüydü; çok adımlı komutta `klavye_tusu` Alt+F4 onaysız basılıyordu, medya adımı gereksiz onay istiyordu. (2) TV sesinin kaynağı doğrulandı: odak ekranında boş kutuda Enter → örtük gönderim → mikrofon düğmesine tıklama. `app.js` boş Enter'ı yutar. İkisi de önce kırılan testle kilitli | ✅ **1046 test yeşil** (önce 1040) · tarayıcıda gerçek Enter ile doğrulandı · exe derlendi |
 | 2 Kas (4) | **🎙️ CANLI KONUŞ (Faz C).** Telefonda Ultron'la sesli konuşma: `features/canli_konus.py` (yalnız 127.0.0.1, `tailscale serve` taşır, bellekte token, Origin/içerik/boyut/tek-cümle kapıları) + mobil sayfa (ses algılama, sözünü kesme, yazı kutusu). Telegram `/canli` + menü düğmesi. Onay ve teklif sesle, `ses_kapisi` geçerli. edge-tts 7.2.8 → 403 (masaüstünde gTTS yedeği yüzünden görünmüyordu) → 7.3.1 + Canlı Konuş/Telegram sesli yanıta gTTS yedeği. `scripts/canli_gecikme.py`: STT 0,8 · model 3,0 · TTS 2,4 sn, uçtan uca ort 7,5 sn | ✅ **1040 test yeşil** (önce 1006) · tarayıcıda sahte motorla doğrulandı · ⚠️ gerçek telefonda denenmedi, exe yok |
 | 2 Kas (3) | **💡 İZİNLİ İNİSİYATİF + SOHBET MODU.** Faz A: gerçek çok turlu sohbet (`features/sohbet.py`, `/api/chat`, emoji/kalıp soru kodla temizlenir, sınav 7/20 → 17–18/20; commit `50f8702`). Faz B: `features/inisiyatif.py` — takvim/mola/gece/alışkanlık teklifleri, günde ≤8, 30 dk aralık, 23–08 sessiz, ret geri gelmez, masada değilse Telegram düğmesi; sohbetten `[ÖNERİ: …]` etiketi sıkı filtreyle (görünür soru + ayrıştırılabilir + saat uyumu). Evet demeden hiçbir şey yürümez | ✅ **1006 test yeşil** (önce 962) · sınav 15–16/20 · ⚠️ canlı denenmedi, exe yok |
 | 2 Kas | **⚡ OLLAMA HAZIR TUTMA + DAYANIKLILIK.** Faz 0+1 commit `858a25e` + push; exe derlemesi iptal. Arşiv + ölçüm: yavaşlık soğuk başlangıç (26,8 sn → sıcak 1 sn), kararsızlık Ollama hataları + eski exe'deki onay hatası. Hazır tutma (-1, açılışta ısıt, çıkışta bırak), otomatik `ollama serve`, tek yeniden deneme (zaman aşımı hariç), anlaşılır hata metni, niyet önbelleği hatayı tutmuyor, Telegram "yazıyor…" | ✅ **942 test yeşil** (önce 916) · canlı: ilk soru 3,1 sn · ⚠️ exe derlenmedi, commit yok |

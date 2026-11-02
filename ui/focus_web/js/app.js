@@ -358,6 +358,17 @@ window.ultronCoreState = 'IDLE';
             dispatchBridgeCall('send_command', text, text);
         });
 
+        // ⚠️ Boş kutuda Enter HİÇBİR ŞEY yapmaz. Tarayıcı Enter'ı "örtük gönderim"
+        // sayar ve formun varsayılan düğmesine (aşağıdaki mikrofon) TIKLAMA yollar
+        // → kutu boş olduğu için mikrofon açılırdı. 24 Eyl–3 Eki'de TV
+        // diyaloglarının komut olarak gelmesinin kaynağı (2 Kas'ta tarayıcıda
+        // gerçek Enter ile doğrulandı). Mikrofon yalnız düğmeye tıklayınca açılır.
+        if (cmdInput) {
+            cmdInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !cmdInput.value.trim()) e.preventDefault();
+            });
+        }
+
         // Kutu boşken mikrofon butonu sesli komutu başlatır (ikon zaten mikrofon).
         if (btnSubmit) {
             btnSubmit.addEventListener('click', () => {

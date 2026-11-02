@@ -277,6 +277,40 @@ class YurutucuTest(unittest.TestCase):
         self.assertEqual(plan.gorevler[0].durum, BASARISIZ)
         self.assertIsNone(sonuc.onay_bekleyen)
 
+    def test_riskli_tus_adimi_onay_ister(self):
+        """
+        `klavye_tusu` RISK_GUVENLI; Alt+F4 onayını güvenlik katmanının
+        KEYBOARD_INPUT kuralı verir. 2 Kas'a kadar yürütücü `arac.intent`
+        okuyordu (alan `intentler`) → intent hiç geçmiyordu, kural çalışmıyordu
+        ve çok adımlı komuttaki Alt+F4 pencereyi ONAYSIZ kapatıyordu.
+        """
+        plan = self._plan(Gorev(1, "klavye_tusu", {"metin": "alt+f4"}))
+        with mock.patch.object(DEFTER.getir("klavye_tusu"), 'calistir') as tus:
+            sonuc = PlanYurutucu().calistir(plan)
+        tus.assert_not_called()
+        self.assertEqual(plan.gorevler[0].durum, ONAY_BEKLIYOR)
+        self.assertIn("Alt+F4", plan.gorevler[0].sonuc)
+        self.assertIsNotNone(sonuc.onay_bekleyen)
+
+    def test_zararsiz_tus_adimi_onay_istemez(self):
+        plan = self._plan(Gorev(1, "klavye_tusu", {"metin": "ctrl+c"}))
+        with mock.patch.object(DEFTER.getir("klavye_tusu"), 'calistir',
+                               return_value=AracSonuc.ok("basıldı")) as tus:
+            sonuc = PlanYurutucu().calistir(plan)
+        tus.assert_called_once()
+        self.assertTrue(sonuc.basarili)
+
+    def test_medya_adimi_gereksiz_onay_istemez(self):
+        """MEDIA_CONTROL istisnası adımda da geçerli: "spotify durdur" uygulamayı
+        kapatmaz, tuş sinyalidir (intent geçmezken "durdur+spotify" kuralı
+        gereksiz onay kartı açıyordu)."""
+        plan = self._plan(Gorev(1, "medya_kontrol", {"metin": "spotify durdur"}))
+        with mock.patch.object(DEFTER.getir("medya_kontrol"), 'calistir',
+                               return_value=AracSonuc.ok("durduruldu")) as medya:
+            sonuc = PlanYurutucu().calistir(plan)
+        medya.assert_called_once()
+        self.assertTrue(sonuc.basarili)
+
     def test_onay_verilince_calisir(self):
         plan = self._plan(Gorev(1, "dosya_gonder", {"metin": "rapor"}))
         with mock.patch.object(DEFTER.getir("dosya_gonder"), 'calistir',
