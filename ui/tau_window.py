@@ -35,6 +35,7 @@ from features import scheduler as zamanlayici
 from features.kobold import kobold_generate
 from features.ollama import (ollama_generate, ollama_chat_stream, keep_alive_sec,
                              ULASILAMIYOR as OLLAMA_ULASILAMIYOR)
+from features.sohbet import cevabi_temizle, emoji_sil
 from features.tau_backend import tau_backend_soru_sor
 from features.gemini import gemini_generate
 
@@ -178,10 +179,11 @@ class StreamWorkerThread(QThread):
     finished_signal = pyqtSignal(str)
     error_signal = pyqtSignal(str)
 
-    def __init__(self, prompt, config):
+    def __init__(self, prompt, config, mesajlar=None):
         super().__init__()
         self.prompt = prompt
         self.config = config
+        self.mesajlar = mesajlar
 
     def run(self):
         try:
@@ -189,11 +191,12 @@ class StreamWorkerThread(QThread):
                 self.prompt,
                 ollama_url=self.config.get('ollama_url', 'http://127.0.0.1:11434'),
                 model=self.config.get('ollama_model', 'gemma3:4b'),
-                on_token=lambda t: self.token_signal.emit(t),
+                on_token=lambda t: self.token_signal.emit(emoji_sil(t)),
                 keep_alive=keep_alive_sec(self.config),
                 dusunme=self.config.get('ollama_dusunme'),
+                mesajlar=self.mesajlar,
             )
-            self.finished_signal.emit(full or "Yanıt alınamadı.")
+            self.finished_signal.emit(cevabi_temizle(full) or "Yanıt alınamadı.")
         except Exception as e:
             # Ağ hatasının ham metni (HTTPConnectionPool...) kullanıcıya gitmesin
             if type(e).__module__.startswith('requests'):
@@ -1690,7 +1693,8 @@ class TauMainWindow(QMainWindow):
 
         # Ollama → STREAMING: cevap kelime kelime akar
         if provider == 'ollama':
-            self._start_streaming_reply(text, enriched_prompt)
+            self._start_streaming_reply(text, enriched_prompt,
+                                        getattr(engine_ctx, 'sohbet_mesajlari', None))
             return
 
         ctx = self.controller.ai_context.get(provider)
@@ -1704,7 +1708,7 @@ class TauMainWindow(QMainWindow):
     # ------------------------------------------------------------------
     # Streaming (Ollama)
     # ------------------------------------------------------------------
-    def _start_streaming_reply(self, user_text: str, prompt: str):
+    def _start_streaming_reply(self, user_text: str, prompt: str, mesajlar=None):
         self._set_ai_state("speaking")
         now_str = datetime.now().strftime("%H:%M")
         self._stream_bubble = self.chat_view.add_message("assistant", "▌", now_str)
@@ -1717,7 +1721,7 @@ class TauMainWindow(QMainWindow):
         self._stream_timer.timeout.connect(self._flush_stream)
         self._stream_timer.start(150)
 
-        worker = StreamWorkerThread(prompt, self.controller.config)
+        worker = StreamWorkerThread(prompt, self.controller.config, mesajlar)
         worker.token_signal.connect(self._on_stream_token)
         worker.finished_signal.connect(lambda full: self._on_stream_done(user_text, full))
         worker.error_signal.connect(self._on_stream_error)

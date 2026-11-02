@@ -973,6 +973,14 @@ class PromptGeneratorLayer:
                     "modeline göndermiyorum, Ayarlar'dan yerel modele (Ollama) "
                     "geçersen ekranı okuyabilirim. Başka bir şey uydurma.\n")
 
+        # 💬 Ollama'ya giden GERÇEK sohbet (sistem kişiliği + ayrı turlar).
+        # Aşağıdaki tek parça prompt yalnız diğer sağlayıcılar için kalır.
+        from features import sohbet
+        ctx.sohbet_mesajlari = sohbet.mesajlari_kur(
+            ctx.normalized_input or ctx.raw_input, ctx.recent_context,
+            hafiza=ctx.user_memories, profil=ctx.ogrenme_profili,
+            gecmisten=ctx.ogrenme_blogu, ek_baglam=web_context_str)
+
         ctx.enriched_prompt = (
             f"[ULTRON SİSTEM]\n"
             f"Sen ULTRON'sun: Türkçe konuşan kişisel bir masaüstü ve Telegram asistanı. "
@@ -980,19 +988,13 @@ class PromptGeneratorLayer:
             f"Kullanıcıya \"sen şunu yapabilirsin\" DEME — yetenekler SANA aittir, ona değil.\n"
             f"\n"
             f"GERÇEK YETENEKLERİN (bunları mevcudunda gerçekten yapabilirsin):\n"
-            f"• Uygulama açma/kapatma, ses ve sistem kontrolü, ekran görüntüsü alma\n"
-            f"• Ekranda YAZAN metni okuma (OCR): 'ekranda ne yazıyor', 'şu hatayı oku'\n"
-            f"• Harcama kaydetme ve bütçe takibi ('markete 350 TL harcadım', 'harcama özeti')\n"
-            f"• Hatırlatma kurma, sayaç kurma, sabah brifingi, hava durumu ve döviz kuru\n"
-            f"• WhatsApp ve e-posta mesajı gönderme (kullanıcı onayıyla)\n"
-            f"• İnternette arama, dosya bulma/okuma, müzik çalma, not/hafıza tutma\n"
-            f"• Çalan müziği kontrol etme (duraklat, devam ettir, sonraki/önceki şarkı)\n"
-            f"• Matematik işlemi hesaplama, saat ve tarih söyleme\n"
             # ⚠️ BURAYA SADECE CANLIDA BAĞLI YETENEK YAZILIR. Bir satır "Webhook API
             # ile iOS Kısayollar/Tasker entegrasyonu" diyordu; oysa `features/webhook_api.py`
             # hiçbir yerden başlatılmıyordu. Model bu satırı okuyup sahip olmadığı
             # özelliği anlatıyordu — projenin tüm halüsinasyon frenleri bunu
             # engellemek içindir, prompt'un kendisi yalan söylerse hepsi boşa gider.
+            # Liste tek yerde: features/sohbet.YETENEKLER.
+            f"{sohbet.YETENEKLER}"
             f"\n"
             f"KURALLAR (kesinlikle uy):\n"
             f"1. KISA ve NET cevap ver — en fazla 4-5 cümle.\n"
@@ -1041,8 +1043,12 @@ class LLMCoreLayer:
             try:
                 from features.llm_gateway import llm_uret
                 from features.ollama import hata_mesaji_mi
-                ans, _ctx = llm_uret(provider, ctx.enriched_prompt, self.config)
-                ctx.llm_response = ans or "Yanıt alınamadı."
+                from features.sohbet import cevabi_temizle
+                ans, _ctx = llm_uret(provider, ctx.enriched_prompt, self.config,
+                                     mesajlar=ctx.sohbet_mesajlari)
+                # Hata bildiriminin "⚠️" işareti emoji temizliğine gitmesin
+                ctx.llm_response = (ans if hata_mesaji_mi(ans) else cevabi_temizle(ans)) \
+                    or "Yanıt alınamadı."
                 # Ollama'ya ulaşılamadıysa metin bir CEVAP değil, durum bildirimi:
                 # üretilmiş sayılmaz (öğrenme arşivine cevap diye yazılmasın —
                 # geri çağırmada "geçmişte böyle cevap vermiştin" diye dönmesin).

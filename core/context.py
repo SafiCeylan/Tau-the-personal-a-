@@ -74,6 +74,9 @@ class UltronContext:
     
     # 9. Prompt Generator
     enriched_prompt: str = ""
+    # Gerçek çok turlu sohbet (features/sohbet.py): Ollama /api/chat mesajları.
+    # Ollama dışındaki sağlayıcılar enriched_prompt'u kullanmaya devam eder.
+    sohbet_mesajlari: List[Dict[str, str]] = field(default_factory=list)
     
     # 10. LLM Core
     llm_response: str = ""

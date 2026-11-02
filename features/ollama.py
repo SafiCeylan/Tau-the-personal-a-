@@ -171,14 +171,14 @@ def dusunme_alani(model: str = None, dusunme: bool = None) -> dict:
 
 def ollama_chat_stream(prompt, ollama_url='http://127.0.0.1:11434',
                        model='gemma3:4b', on_token=None, keep_alive=None,
-                       dusunme=None):
+                       dusunme=None, mesajlar=None):
     """
     Modern /api/chat endpoint'i ile STREAMING üretim.
     Her gelen parça için on_token(delta) çağrılır; tam metin döner.
 
-    Not: Çok turlu bağlam enriched_prompt içinde taşınır (PromptGenerator'ın
-    [GEÇMİŞ SOHBET BAĞLAMI] bloğu) — burada ayrıca messages geçmişi tutulmaz,
-    böylece aynı geçmişin iki kanaldan gitmesi (token israfı) önlenir.
+    `mesajlar` verilirse (features/sohbet.py) GERÇEK çok turlu konuşma gider:
+    sistem kişiliği + önceki turlar ayrı mesajlar olarak. Verilmezse eski yol:
+    tek kullanıcı mesajı içinde zenginleştirilmiş prompt.
     """
     if requests is None:
         raise RuntimeError("'requests' kütüphanesi eksik.")
@@ -186,7 +186,7 @@ def ollama_chat_stream(prompt, ollama_url='http://127.0.0.1:11434',
     url = f"{ollama_url.rstrip('/')}/api/chat"
     payload = {
         "model": model,
-        "messages": [{"role": "user", "content": prompt}],
+        "messages": mesajlar or [{"role": "user", "content": prompt}],
         "stream": True,
         # Düşük sıcaklık: küçük modellerde (3B-4B) Türkçe tutarlılığı artırır
         "options": {"temperature": 0.5, "top_p": 0.9},
@@ -213,6 +213,36 @@ def ollama_chat_stream(prompt, ollama_url='http://127.0.0.1:11434',
             if data.get('done'):
                 break
     return ''.join(parcalar)
+
+def ollama_chat(mesajlar, ollama_url='http://127.0.0.1:11434', model='gemma3:4b',
+                temperature=0.5, keep_alive=None, timeout=60, dusunme=None):
+    """Akışsız /api/chat — Telegram ve motor içi sohbet cevabı.
+    Dönüş `ollama_generate` ile aynı sözleşme: (metin, bağlam|None); hata
+    metni `HATA_ONEKI` ile başlar."""
+    if requests is None:
+        return "Hata: 'requests' kütüphanesi eksik.", None
+    payload = {
+        "model": model,
+        "messages": mesajlar,
+        "stream": False,
+        "options": {"temperature": temperature, "top_p": 0.9},
+        "keep_alive": keep_alive or VARSAYILAN_KEEP_ALIVE,
+    }
+    payload.update(dusunme_alani(model, dusunme))
+    try:
+        cevap = _dayanikli_post(f"{ollama_url.rstrip('/')}/api/chat", ollama_url,
+                                payload, timeout)
+        metin = ((cevap.json() or {}).get('message') or {}).get('content', '')
+        return metin.strip(), []
+    except requests.exceptions.ConnectionError:
+        return ULASILAMIYOR, None
+    except requests.exceptions.Timeout:
+        return (f"{HATA_ONEKI} {timeout} saniyede cevap vermedi. Komutlar çalışmaya "
+                "devam ediyor; sohbet için biraz sonra tekrar dene."), None
+    except Exception as e:
+        print(f"[Ollama] Sohbet hatası: {e}")
+        return ULASILAMIYOR, None
+
 
 def ollama_json(prompt, sema, ollama_url='http://127.0.0.1:11434',
                 model='qwen2.5:7b', timeout=180, keep_alive=None):

@@ -13,14 +13,25 @@ taşınabilir.
 """
 
 from features.kobold import kobold_generate
-from features.ollama import keep_alive_sec, ollama_generate
+from features.ollama import keep_alive_sec, ollama_chat, ollama_generate
 from features.gemini import gemini_generate
 from features.tau_backend import tau_backend_soru_sor
 
 
-def llm_uret(provider, prompt, config, context=None):
-    """Seçili sağlayıcıdan yanıt üretir → (cevap, güncel_bağlam)."""
+def llm_uret(provider, prompt, config, context=None, mesajlar=None):
+    """Seçili sağlayıcıdan yanıt üretir → (cevap, güncel_bağlam).
+
+    `mesajlar` (features/sohbet.py) yalnız Ollama'da kullanılır: gerçek çok
+    turlu sohbet. Diğer sağlayıcılar tek parça `prompt` ile çalışmaya devam eder."""
     if provider == 'ollama':
+        if mesajlar:
+            return ollama_chat(
+                mesajlar,
+                ollama_url=config.get('ollama_url', 'http://127.0.0.1:11434'),
+                model=config.get('ollama_model', 'gemma3:4b'),
+                keep_alive=keep_alive_sec(config),
+                dusunme=config.get('ollama_dusunme'),
+            )
         return ollama_generate(
             prompt,
             ollama_url=config.get('ollama_url', 'http://127.0.0.1:11434'),
