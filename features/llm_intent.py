@@ -103,7 +103,7 @@ def llm_intent_coz(mesaj: str, config: dict):
     if not mesaj or not config:
         return None
     try:
-        from features.ollama import ollama_generate
+        from features.ollama import hata_mesaji_mi, keep_alive_sec, ollama_generate
     except Exception:
         return None
 
@@ -121,12 +121,17 @@ def llm_intent_coz(mesaj: str, config: dict):
             temperature=0,          # sınıflandırma yaratıcılık değil ayrıştırmadır
             num_predict=_AZAMI_TOKEN,
             bicim='json',           # gramerle JSON'a zorla: fazla kelime üretmesin
-            keep_alive=config.get('ollama_keep_alive'),
+            keep_alive=keep_alive_sec(config),
             dusunme=config.get('ollama_dusunme'),
             timeout=30,
         )
     except Exception as e:
         print(f"[LLM Intent] Ollama çağrısı başarısız: {e}")
+        return None
+    # Ollama'ya ulaşılamadıysa ÖNBELLEĞE YAZMA: hata metni JSON olmadığı için
+    # "sonuçsuz" sayılıp önbelleklenir ve o cümle uygulama açık kaldıkça bir
+    # daha hiç sınıflandırılmazdı.
+    if hata_mesaji_mi(ans):
         return None
 
     sonuc = _sonucu_coz(ans)

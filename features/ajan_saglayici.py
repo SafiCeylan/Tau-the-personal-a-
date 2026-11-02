@@ -85,7 +85,7 @@ class OllamaSaglayici:
     def uret(self, araclar: List[dict]) -> Adim:
         if requests is None:
             raise SaglayiciHatasi("requests kurulu değil", gecici=False)
-        from features.ollama import dusunme_alani
+        from features.ollama import dusunme_alani, keep_alive_sec
         govde = {
             "model": self.model,
             "messages": self.mesajlar,
@@ -93,7 +93,7 @@ class OllamaSaglayici:
                        "function": {"name": a["ad"], "description": a["aciklama"],
                                     "parameters": a["sema"]}} for a in araclar],
             "stream": False,
-            "keep_alive": self.config.get('ollama_keep_alive', '30m'),
+            "keep_alive": keep_alive_sec(self.config),
             # 38 araç şeması ~4k token; varsayılan bağlam penceresi taşar ve
             # Ollama sessizce BAŞTAN keser (sistem talimatı kaybolur).
             "options": {"num_ctx": int(self.config.get('ajan_num_ctx', 8192)),

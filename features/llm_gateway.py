@@ -13,7 +13,7 @@ taşınabilir.
 """
 
 from features.kobold import kobold_generate
-from features.ollama import ollama_generate
+from features.ollama import keep_alive_sec, ollama_generate
 from features.gemini import gemini_generate
 from features.tau_backend import tau_backend_soru_sor
 
@@ -26,7 +26,7 @@ def llm_uret(provider, prompt, config, context=None):
             ollama_url=config.get('ollama_url', 'http://127.0.0.1:11434'),
             model=config.get('ollama_model', 'gemma3:4b'),
             context=context,
-            keep_alive=config.get('ollama_keep_alive'),
+            keep_alive=keep_alive_sec(config),
             dusunme=config.get('ollama_dusunme'),
         )
     if provider == 'gemini':

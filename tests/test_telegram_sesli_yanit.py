@@ -58,6 +58,9 @@ class _SahteTg:
         self.mesajlar.append(text)
         return True
 
+    def send_chat_action(self, token, chat_id, action='typing'):
+        return True
+
     def send_voice(self, token, chat_id, yol, caption=''):
         self.sesler.append((yol, os.path.exists(yol)))
         return self._send_voice_sonuc

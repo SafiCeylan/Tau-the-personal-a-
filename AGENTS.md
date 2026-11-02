@@ -328,7 +328,34 @@ Git izlemesinde OLMAYAN dosyalar: `config.json`, `user_data.json`, `app_cache.js
 
 ---
 
-## 📊 Durum (son güncelleme: 15 Eki 2026 — Faz 0 canlı hatalar + Faz 1 ajan çekirdeği, commit EDİLMEDİ)
+## 📊 Durum (son güncelleme: 2 Kas 2026 — Ollama hazır tutma + dayanıklılık, commit EDİLMEDİ)
+
+### ⚡ 2 Kas — "anlama yavaş, stabil değil" ÖLÇÜLDÜ ve düzeltildi
+15 Eki işi commit edildi (`858a25e`) ve pushlandı; exe derlemesi kullanıcı isteğiyle
+İPTAL edildi (önce yeni özellikler) — **masaüstü kısayolu hâlâ 22 Eyl exe'si.**
+Telegram arşivi (224 tur): başarısızlıkların kaynağı (1) eski exe'deki yazılı onay
+hatası (`alt+f4`/`win+l`/"bilgisayarı kapat" onayda takıldı — Faz 0'da düzeltildi,
+exe'de yok), (2) **Ollama**: 54 tur zaman aşımı/500/bağlantı hatası.
+Ölçüm (qwen3:4b-instruct, RTX 3050): soğuk ilk cevap **26,8 sn**, sıcak **~1 sn**,
+model %34 CPU / %66 GPU. Yavaşlık = soğuk başlangıç (30 dk keep_alive dolunca).
+* `features/ollama.py`: `keep_alive_sec` — `ollama_hazir_tut` (varsayılan açık) → -1
+  (eski `ollama_keep_alive` satırı bunu EZMEZ); `sunucuyu_baslat` (yerel, pencere
+  açmadan `ollama serve`), `modeli_isit` (1 token, main.py'den), `modeli_birak`
+  (`_quit_app`, ≤1,5 sn); `_dayanikli_post`: bağlantı yoksa başlat+1 deneme, 5xx'te
+  1 sn+1 deneme, **zaman aşımı tekrarlanmaz**; hata metni `HATA_ONEKI` ile başlar,
+  ham `HTTPConnectionPool…` kullanıcıya gitmez; `llm_generated` hatada False.
+* `llm_intent`: Ollama hatası niyet önbelleğine YAZILMIYOR (eskiden o cümle oturum boyu
+  bir daha sınıflandırılmıyordu).
+* Telegram: `send_chat_action` + `_mesgul` — komut/onay/ses çözümü/sesli yanıt
+  sürerken "yazıyor…" / "ses kaydediyor…". Komutlar BİLEREK sırayla işlenir.
+* Canlı: boşalt → ısıt 7,0 sn ("Forever") → ilk soru **3,1 sn** → bırak ✓.
+  Ollama kapalıyken otomatik başlatma canlıda DENENMEDİ (testle kilitli).
+* İstek sırası: kullanıcı **telefondan gerçek zamanlı sesli konuşma** istiyor (Telegram
+  bot API sesli arama yapamaz → öneri: Ultron'un sunduğu "Canlı Konuş" sayfası +
+  Tailscale) ve birkaç yeni özellik daha söyleyecek. `tests/test_ollama_hazirlik.py` (26).
+
+### 🤖 (15 Eki durumu aşağıda)
+
 
 ### 🤖 15 Eki — "Ultron'u tam asistana çevireceğiz": analiz → Faz 0 → Faz 1
 Analiz canlı arşivden yapıldı (`ogrenme.db`, 1.902 tur): en çok kullanılanlar uygulama
@@ -599,6 +626,7 @@ istenmeyen bir yan etkidir.
 
 | Tarih | Yapılan | Sonuç |
 |-------|---------|-------|
+| 2 Kas | **⚡ OLLAMA HAZIR TUTMA + DAYANIKLILIK.** Faz 0+1 commit `858a25e` + push; exe derlemesi iptal. Arşiv + ölçüm: yavaşlık soğuk başlangıç (26,8 sn → sıcak 1 sn), kararsızlık Ollama hataları + eski exe'deki onay hatası. Hazır tutma (-1, açılışta ısıt, çıkışta bırak), otomatik `ollama serve`, tek yeniden deneme (zaman aşımı hariç), anlaşılır hata metni, niyet önbelleği hatayı tutmuyor, Telegram "yazıyor…" | ✅ **942 test yeşil** (önce 916) · canlı: ilk soru 3,1 sn · ⚠️ exe derlenmedi, commit yok |
 | 21 Eyl | **🎙️ CANLI SESLİ SOHBET + ⚡ GECİKME.** Kullanıcı "canlı sesli sohbeti komple elden geçir, bir de çok yavaş cevap veriyor" dedi. **(1)** Oturum kuralları `features/duplex.py`'ye taşındı (durum makinesi): "müziği durdur" artık sohbeti kapatmıyor, 2 sessizlik/2 hata/10 dk tavanı, kapanış özeti, tek gerçek kaynak. `tests/test_duplex.py` (36 test) + arayüz bağlantı testleri yeniden yazıldı. **(2)** Yavaşlık ÖLÇÜLDÜ: `ollama ps` 7b'nin %55'inin işlemcide çalıştığını gösterdi (4 GB VRAM'e sığmıyor) → 10 token/sn; 3b %100 GPU, 74 token/sn. Katman ölçümü: sohbet turunda niyet katmanı 2,1 sn (LLM çağrısı), uygulama açmadaki 1,2 sn ise ölçüm yan etkisi (pencere bekleme tavanı). Kod tarafında `keep_alive` 30 dk, niyet önbelleği, düşünen modellere `think:false`; token tavanı/JSON zorlamasının hız kazandırmadığı dürüstçe not edildi. Kullanıcı `qwen3:4b`'yi seçti, indirme ağ hatasıyla takıldı, kendisi indirecek | ✅ **838 test yeşil** (önce 797) · ⚠️ canlıda denenmedi, model değişimi bekliyor |
 | 16 Eyl | **🎙️ SES KATMANI — MİKROFONSUZ ÖLÇÜM + 7 DÜZELTME.** Kullanıcı "sesli yönetimi kullanacağız" dedi ama mikrofonu yoktu. Teşhis ölçümüyle PC'de çalışan dahili mikrofon bulundu (hoparlörden 1 kHz bip → mikrofonda 12 kat sinyal); config ise "Stereo Karışımı"na ayarlıydı. Kod okunurken canlı sesli sohbetin tanımsız `_on_wake_word` çağırdığı görüldü (13 Ağu'dan beri ölü). `scripts/ses_testi.py` yazıldı: edge-tts (Ahmet/Emel × 3 hız) → Vosk wake word + Google/Vosk STT → gerçek niyet zinciri. İlk çalıştırma **yazılı komutta da** bir hata buldu ("25 dakika odaklan" → WINDOW_FOCUS) ve yanlış uyanmayı ölçtü (%13). Güven puanı ayırt etmedi; "hey"+"ultra" art arda kuralı 150 örnekte karşılaştırılıp seçildi. Yeni: `features/mic_devices.py`, Google→Vosk yedeği, Telegram sesli yanıt (`send_voice` — 15 Eyl'de ölü kod diye silinmişti, bu kez bağlantı testle kilitli), Ayarlar'da canlı seviye çubuğu, `tests/test_olu_referans.py` (git geçmişindeki iki eski hatayı yakaladığı doğrulandı), `tests/conftest.py`. Testler: `test_mic_devices`, `test_ses_tanima` (gerçek WAV'larla çevrimdışı Vosk dahil), `test_telegram_sesli_yanit`, `test_duplex_dongusu`, Ayarlar mikrofon testleri, yönlendirme tablosuna 9 pomodoro/pencere satırı | ✅ **797 test yeşil** (önce 727) · ölçüm: "Hey Ultron" 12/12, yanlış uyanma 17/131 → 4/126, Google 32/32, Vosk 26/32 · exe derlenip dağıtıldı · ⚠️ canlıda denenmedi, commit yok |
 | 1 Eyl | **🚀 GÜNLÜK HAYAT ENTEGRASYON PAKETİ & 6 YENİ YETENEK + OTOMATİK DERLEME.** Kullanıcının "hepsini ekle, her adımda test et açıklarını bul ve düzelterek ekle" talimatı üzerine 6 yeni modül ve sistem entegrasyonu aşamalı inşa edildi. **(1) Finans & Bütçe Takibi (`features/finance_tracker.py`):** `harcamalar` tablosu, `FINANCE_TRACK` niyeti, harcama kaydı ("markete 350 TL harcadım"), Türkçe ek toleransı (`\w*`) ve harcama özeti. **(2) Derleme & Dağıtım Otomasyonu (`build_and_deploy.py`):** `pyinstaller ULTRON.spec` derlemesini otomatize edip OneDrive dışındaki `C:\Users\memoc\UltronApp\ULTRON` klasörüne kopyalama. **(3) Yerel HTTP Webhook API (`features/webhook_api.py`):** iOS Shortcuts/Android Tasker/Home Assistant entegrasyonu için harici kütüphanesiz HTTP sunucusu (`8899` portu, `/api/command`, `/api/status`). **(4) Proaktif Olay Motoru (`features/proactive_events.py`):** Takvimde başlayacak toplantıya 15 dk kala otomatik bildirim, mola ve su içme uyarısı. **(5) Proaktif Öneri Entegrasyonu (`features/suggestions.py` & `briefing.py`):** Akşam ve sabah raporlarının sonuna tek satırlık aktif öneri kartı (`tek_satir_oneri_sun`). **(6) Telegram Çift Yönlü Sesli Yanıt (`features/telegram_bridge.py` & `speech.py`):** Telegram sesli mesajlarına Edge-TTS ile üretilen ses notu (`send_voice`) ile yanıt verme + `Optional` tip tanımı fiksi. **(7) Otomatik Süreç-Rutin Tetikleyici (`core/layers/routine_engine.py`):** VS Code (`code.exe`) / PyCharm açılınca çalışma moduna geçiş. ⚠️ **15 EYL DÜZELTMESİ:** bu oturumun işi commit EDİLMEDİ ve yazılan üç modülden ikisi (`webhook_api`, `proactive_events`) uygulamadan hiç çağrılmıyordu — testleri yeşildi ama özellik yoktu. Telegram sesli yanıt üçlüsü de (`send_voice`, `metni_sese_cevir_dosya`, `toggle_duplex_voice`) hiçbir yerden çağrılmıyordu. Ayrıca finans modülü Türkçe binlik ayracını yanlış okuyordu ("1.200 TL" → 1,20 TL). Hepsi 15 Eyl denetiminde yakalandı. | ⚠️ 671 test yeşildi ama **iddia ≠ gerçek** — bkz. 15 Eyl |

@@ -1040,9 +1040,13 @@ class LLMCoreLayer:
             provider = self.config.get('ai_provider', 'ollama')
             try:
                 from features.llm_gateway import llm_uret
+                from features.ollama import hata_mesaji_mi
                 ans, _ctx = llm_uret(provider, ctx.enriched_prompt, self.config)
                 ctx.llm_response = ans or "Yanıt alınamadı."
-                ctx.llm_generated = True
+                # Ollama'ya ulaşılamadıysa metin bir CEVAP değil, durum bildirimi:
+                # üretilmiş sayılmaz (öğrenme arşivine cevap diye yazılmasın —
+                # geri çağırmada "geçmişte böyle cevap vermiştin" diye dönmesin).
+                ctx.llm_generated = not hata_mesaji_mi(ans)
             except Exception as e:
                 print(f"[Ultron LLMCore] LLM çağrısı başarısız: {e}")
                 ctx.llm_response = f"⚠️ AI yanıtı üretilemedi: {e}"

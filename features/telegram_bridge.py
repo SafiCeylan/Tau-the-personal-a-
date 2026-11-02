@@ -77,6 +77,13 @@ def get_updates(token: str, offset=None, timeout: int = 20):
     return api_call(token, 'getUpdates', http_timeout=timeout + 15, **params)
 
 
+def send_chat_action(token: str, chat_id, action: str = 'typing') -> bool:
+    """Telefonda "yazıyor…" / "ses kaydediyor…" durumunu gösterir (~5 sn sürer).
+    Komut işlenirken sessizlik "Ultron çöktü mü?" diye düşündürüyordu."""
+    return api_call(token, 'sendChatAction', http_timeout=5,
+                    chat_id=chat_id, action=action) is not None
+
+
 def answer_callback(token: str, callback_query_id: str):
     api_call(token, 'answerCallbackQuery', http_timeout=10, callback_query_id=callback_query_id)
 

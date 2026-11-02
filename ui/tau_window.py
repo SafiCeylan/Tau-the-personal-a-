@@ -16,6 +16,8 @@ import re
 import sys
 import json
 import time
+import threading
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 from PyQt5.QtCore import Qt, QThread, pyqtSignal, QTimer
@@ -31,7 +33,8 @@ from features.reminders import hatirlatma_algila, hatirlatma_kaydet
 from features.actions.system_control import sistem_komutu_algila, sistem_sesi_getir, sistem_sesi_kontrol
 from features import scheduler as zamanlayici
 from features.kobold import kobold_generate
-from features.ollama import ollama_generate, ollama_chat_stream
+from features.ollama import (ollama_generate, ollama_chat_stream, keep_alive_sec,
+                             ULASILAMIYOR as OLLAMA_ULASILAMIYOR)
 from features.tau_backend import tau_backend_soru_sor
 from features.gemini import gemini_generate
 
@@ -187,12 +190,17 @@ class StreamWorkerThread(QThread):
                 ollama_url=self.config.get('ollama_url', 'http://127.0.0.1:11434'),
                 model=self.config.get('ollama_model', 'gemma3:4b'),
                 on_token=lambda t: self.token_signal.emit(t),
-                keep_alive=self.config.get('ollama_keep_alive'),
+                keep_alive=keep_alive_sec(self.config),
                 dusunme=self.config.get('ollama_dusunme'),
             )
             self.finished_signal.emit(full or "Yanıt alınamadı.")
         except Exception as e:
-            self.error_signal.emit(f"AI Hatası: {str(e)}")
+            # Ağ hatasının ham metni (HTTPConnectionPool...) kullanıcıya gitmesin
+            if type(e).__module__.startswith('requests'):
+                print(f"[Stream] Ollama hatası: {e}")
+                self.error_signal.emit(OLLAMA_ULASILAMIYOR)
+            else:
+                self.error_signal.emit(f"AI Hatası: {str(e)}")
 
 
 class EngineWorkerThread(QThread):
@@ -748,7 +756,8 @@ class TelegramWorkerThread(QThread):
             tg.send_message(token, chat_id,
                             "🛡️ Bekleyen onay, yeni bir komut girildiği için iptal edildi.")
 
-        reply = self._process_command(tg, token, chat_id, text)
+        with self._mesgul(tg, token, chat_id):
+            reply = self._process_command(tg, token, chat_id, text)
         if reply:
             tg.send_message(token, chat_id, reply)
             self.activity_signal.emit(text, reply)
@@ -758,6 +767,24 @@ class TelegramWorkerThread(QThread):
         # Sesli mesaj yolu cevabı seslendirebilsin diye döner. Menü dalları ve
         # onay bekleyen komutlar None döner → onlara sesli yanıt gitmez.
         return reply
+
+    @contextmanager
+    def _mesgul(self, tg, token, chat_id, eylem='typing'):
+        """İş sürdükçe telefonda "yazıyor…" görünsün. Telegram durumu ~5 sn
+        tutar; bu yüzden 4 sn'de bir yenilenir. Komutlar SIRAYLA işlenmeye
+        devam eder — uzaktan kumandada "alt+tab" ile "enter"ın yeri değişmemeli."""
+        dur = threading.Event()
+
+        def _dongu():
+            while not dur.is_set():
+                tg.send_chat_action(token, chat_id, eylem)
+                dur.wait(4)
+
+        threading.Thread(target=_dongu, daemon=True).start()
+        try:
+            yield
+        finally:
+            dur.set()
 
     def _gecmise_ekle(self, chat_id, role, text):
         """Telegram sohbet geçmişine bir tur ekler (son 20 tur tutulur)."""
@@ -810,10 +837,11 @@ class TelegramWorkerThread(QThread):
 
         ogg = os.path.join(tempfile.gettempdir(), f"ultron_voice_{voice.get('file_unique_id', 'x')}.ogg")
         try:
-            if not tg.download_file(token, fp, ogg):
-                tg.send_message(token, chat_id, "⚠️ Sesli mesaj indirilemedi.")
-                return
-            text, motor, hata = ogg_sesi_yaziya_cevir_ayrintili(ogg)
+            with self._mesgul(tg, token, chat_id, 'record_voice'):
+                if not tg.download_file(token, fp, ogg):
+                    tg.send_message(token, chat_id, "⚠️ Sesli mesaj indirilemedi.")
+                    return
+                text, motor, hata = ogg_sesi_yaziya_cevir_ayrintili(ogg)
         finally:
             try:
                 os.remove(ogg)
@@ -843,7 +871,8 @@ class TelegramWorkerThread(QThread):
         if not self.controller.config.get('telegram_voice_reply', True):
             return
         from features.speech import sesli_yanit_dosyasi_uret
-        yol = sesli_yanit_dosyasi_uret(reply)
+        with self._mesgul(tg, token, chat_id, 'upload_voice'):
+            yol = sesli_yanit_dosyasi_uret(reply)
         if not yol:
             tg.send_message(token, chat_id,
                             "🔇 Sesli yanıt üretilemedi (edge-tts'e ulaşılamadı) — yazılı cevap yukarıda.")
@@ -927,7 +956,8 @@ class TelegramWorkerThread(QThread):
         # yürütücü. kanal=chat_id: "2'yi anneme mail at" seçimini telefonun kendi
         # arama listesinden çözer.
         from features.confirmed_executor import onayli_komut_yurut
-        is_action, resp = onayli_komut_yurut(cmd, kanal=str(chat_id))
+        with self._mesgul(tg, token, chat_id):
+            is_action, resp = onayli_komut_yurut(cmd, kanal=str(chat_id))
         final_msg = resp if (is_action and resp) else f"'{cmd}' komutu onaylandı ve yürütüldü."
         tg.send_message(token, chat_id, f"✅ **ONAYLANDI:** {final_msg}")
         self.activity_signal.emit(cmd, final_msg)
@@ -2322,9 +2352,31 @@ class TauMainWindow(QMainWindow):
             self.wake_worker.stop()
         self._stop_webhook_api()
         konusmayi_durdur()
+        # Model Ultron açıkken hazır tutuldu — ekran kartını geri ver (≤1,5 sn)
+        from features.ollama import modeli_birak
+        modeli_birak(self.controller.config)
         if self.tray:
             self.tray.hide()
         QApplication.quit()
+
+    def ollamayi_hazirla(self):
+        """Açılışta Ollama'yı (kapalıysa) başlatır ve modeli ısıtır — arka planda.
+        Ölçüm: soğuk ilk cevap 26,8 sn, sıcak ~1 sn (features/ollama.py).
+        main.py'den çağrılır, pencere kurulumundan değil: testler pencere
+        kurduğunda gerçek Ollama'ya dokunulmasın."""
+        from features.ollama import modeli_isit
+        worker = FuncWorkerThread(modeli_isit, self.controller.config)
+
+        def _sonuc(sonuc):
+            ok, mesaj = sonuc if isinstance(sonuc, tuple) else (False, str(sonuc))
+            print(f"[Ollama] {mesaj}")
+            if not ok:
+                self._post_assistant(mesaj, speak=False)
+
+        worker.finished_signal.connect(_sonuc)
+        self._track_worker(worker)
+        self._ollama_worker = worker
+        worker.start()
 
     def closeEvent(self, event):
         """Pencere kapatılınca uygulamayı öldürme — tepsiye küçült (hatırlatmalar yaşasın)."""

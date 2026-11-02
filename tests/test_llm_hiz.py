@@ -22,6 +22,8 @@ from features import llm_intent, ollama
 class _SahteAkis:
     """requests.post(...) bağlam yöneticisi taklidi (stream=True)."""
 
+    status_code = 200
+
     def __init__(self, satirlar):
         self.satirlar = satirlar
 
@@ -41,6 +43,7 @@ class _SahteAkis:
 
 def _sahte_cevap(govde):
     c = MagicMock()
+    c.status_code = 200
     c.json.return_value = govde
     c.raise_for_status.return_value = None
     return c

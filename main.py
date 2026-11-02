@@ -61,6 +61,8 @@ def main():
 
     config = load_config()
     window = TauMainWindow(cursor, conn, db_manager, config)
+    # Yerel modeli arka planda hazırla: ilk komut 27 sn soğuk başlangıç beklemesin
+    window.ollamayi_hazirla()
 
     # Tek kopya sunucusu: ikinci kopya "SHOW" gönderirse pencereyi öne getir
     QLocalServer.removeServer(INSTANCE_KEY)  # önceki çökmeden kalan kilidi temizle

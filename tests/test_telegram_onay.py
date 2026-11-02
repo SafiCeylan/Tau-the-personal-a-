@@ -77,6 +77,9 @@ class _SahteTg:
         self.mesajlar.append(text)
         return True
 
+    def send_chat_action(self, token, chat_id, action='typing'):
+        return True
+
     def menu_butonu_coz(self, text):
         return text
 
