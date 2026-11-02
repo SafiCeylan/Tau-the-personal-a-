@@ -342,7 +342,28 @@ def kabul_et(secim: str = "", db_cursor=None, db_conn=None) -> str:
         oneri, hata = _secimi_coz(secim, liste)
         if hata:
             return hata
+        return _uygula(oneri, db_cursor, db_conn)
+    except Exception as e:
+        return f"⚠️ Öneri uygulanamadı: {e}"
 
+
+def kimlikle_kabul_et(oneri_id: str, db_cursor=None, db_conn=None) -> str:
+    """İnisiyatif motorunun yolu: kullanıcı TEK bir öneriye "evet" dedi.
+
+    Numara (`son_liste`) üzerinden çözülmez — teklif ile cevap arasında
+    "önerilerin" yazılırsa liste değişir ve "1." başka bir öneriyi gösterir.
+    Öneri artık listede yoksa (kurulmuş/reddedilmiş) hiçbir şey yapılmaz."""
+    try:
+        oneri = next((o for o in oneriler(db_cursor=db_cursor) if o['id'] == oneri_id), None)
+        if not oneri:
+            return "🤔 O öneri artık geçerli değil."
+        return _uygula(oneri, db_cursor, db_conn)
+    except Exception as e:
+        return f"⚠️ Öneri uygulanamadı: {e}"
+
+
+def _uygula(oneri: dict, db_cursor, db_conn) -> str:
+    try:
         eylem = oneri['eylem']
         if eylem['tip'] == 'zamanlama':
             if db_cursor is None or db_conn is None:

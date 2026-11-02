@@ -96,6 +96,16 @@ def onay_butonlari() -> dict:
     ]]}
 
 
+def teklif_butonlari(kisa: str) -> dict:
+    """İnisiyatif teklifi (features/inisiyatif.py): Evet / Hayır / Şimdi değil.
+    `kisa` teklifin kimliğidir — eski bir mesajdaki düğme yeni teklifi onaylamaz."""
+    return {'inline_keyboard': [[
+        {'text': '✅ Evet', 'callback_data': f'teklif_evet:{kisa}'},
+        {'text': '✖ Hayır', 'callback_data': f'teklif_hayir:{kisa}'},
+        {'text': '⏳ Şimdi değil', 'callback_data': f'teklif_sonra:{kisa}'},
+    ]]}
+
+
 _YAZILI_ONAY = ('evet', 'onayla', 'onaylıyorum', 'onayliyorum')
 _YAZILI_RET = ('hayır', 'hayir', 'iptal', 'vazgeç', 'vazgec', 'reddet')
 

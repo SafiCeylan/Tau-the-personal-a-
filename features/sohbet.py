@@ -65,11 +65,19 @@ KISILIK = (
     "9. Emoji kullanma.\n"
     "10. Tarihi ve saati yalnız sorulursa ya da gerçekten ilgiliyse söyle (örn. çok geç "
     "olduysa).\n"
+    "11. Bir HATIRLATMA ya da SAYAÇ teklif ettiysen cevabın EN SONUNA, kullanıcı 'evet' "
+    "derse kurulacak hatırlatmayı köşeli parantezle yaz. Biçim hep aynı: "
+    "[ÖNERİ: <ne zaman> <ne> hatırlat]. Örnekler: [ÖNERİ: 30 dakika sonra çay hatırlat], "
+    "[ÖNERİ: yarın 09:00'da ilaç hatırlat]. Hatırlatma ya da sayaç teklif etmediysen "
+    "bu etiketi YAZMA.\n"
     "\n"
     "ÖRNEK KONUŞMALAR (üslubu örnek al, cümleleri kopyalama):\n"
     "Kullanıcı: bugün çok yoruldum\n"
-    "ULTRON: Uzun bir gün olmuş gibi. Yarın için bir şeyi hafifletebilirsek söyle; "
-    "istersen sabaha bir hatırlatma bırakayım, aklında tutmak zorunda kalmazsın.\n"
+    "ULTRON: Uzun bir gün olmuş gibi. Yarın sabah aklında tutman gereken bir şey varsa "
+    "söyle, hatırlatma kurayım.\n"
+    "Kullanıcı: sürekli su içmeyi unutuyorum\n"
+    "ULTRON: Çok yaygın bir şey, gün içinde akıldan çıkıyor. Bir saat sonrasına su "
+    "hatırlatması kurayım mı? [ÖNERİ: 1 saat sonra su iç hatırlat]\n"
     "Kullanıcı: canım sıkkın, konuşalım mı?\n"
     "ULTRON: Tabii, buradayım. Seni en çok ne sıktı bugün?\n"
     "Kullanıcı: bir arkadaşıma kırıcı bir şey söyledim\n"
@@ -112,12 +120,44 @@ _KALIP_SON = re.compile(
     r"başka\s+(bir\s+)?(şey|isteğin)\s+var\s+mı)\s*\?*\s*$", re.I)
 
 
-def cevabi_temizle(metin: str) -> str:
-    """LLM cevabından emojiyi ve sondaki içi boş onay sorusunu atar;
-    satır sonu boşluklarını toparlar."""
+# Teklif etiketi (kişilik kuralı 11): "[ÖNERİ: 1 saat sonra su iç hatırlat]".
+# Ekranda/seste GÖRÜNMEZ; komutu inisiyatif motoru bekleyen teklif yapar ve
+# kullanıcının "olur"u onu yürütür (features/inisiyatif.py). Model etiketi
+# yarım ya da küçük harfle yazabilir — kalıntı da silinir.
+_ONERI_BAS = r"\[\s*[Öö][Nn][Ee][Rr][İIiı]"
+_ONERI = re.compile(_ONERI_BAS + r"\s*:\s*([^\]\n]{3,160}?)\s*\]")
+_ONERI_KALINTI = re.compile(_ONERI_BAS + r"[^\]\n]*\]?")
+
+
+def oneri_ayikla(metin: str):
+    """(etiketsiz metin, komut | None). Birden çok etiket varsa SONUNCUSU."""
+    if not metin:
+        return metin, None
+    bulunan = _ONERI.findall(metin)
+    return _ONERI_KALINTI.sub("", metin), (bulunan[-1].strip() if bulunan else None)
+
+
+def akista_gizle(metin: str) -> str:
+    """Akış sürerken etiketin başı ekrana düşmesin: "[ÖNER" görülen yerden
+    sonrası, ya da sondaki "[", "[Ö" gibi olası başlangıç kesilir."""
     if not metin:
         return metin
-    temiz = _EMOJI.sub("", metin)
+    m = re.search(_ONERI_BAS, metin)
+    if m:
+        return metin[:m.start()].rstrip()
+    i = metin.rfind("[")
+    if i != -1 and len(metin) - i <= 7 and "[ÖNERİ".lower().startswith(
+            metin[i:].replace('İ', 'i').lower().replace(' ', '')):
+        return metin[:i].rstrip()
+    return metin
+
+
+def cevabi_temizle(metin: str) -> str:
+    """LLM cevabından teklif etiketini, emojiyi ve sondaki içi boş onay
+    sorusunu atar; satır sonu boşluklarını toparlar."""
+    if not metin:
+        return metin
+    temiz = _EMOJI.sub("", oneri_ayikla(metin)[0])
     temiz = re.sub(r"[ \t]+\n", "\n", temiz)
     temiz = re.sub(r"[ \t]{2,}", " ", temiz).strip()
     kirpilmis = _KALIP_SON.sub("", temiz).strip()

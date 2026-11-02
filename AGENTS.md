@@ -328,9 +328,62 @@ Git izlemesinde OLMAYAN dosyalar: `config.json`, `user_data.json`, `app_cache.js
 
 ---
 
-## 📊 Durum (son güncelleme: 2 Kas 2026 — Ollama hazır tutma + dayanıklılık, commit EDİLMEDİ)
+## 📊 Durum (son güncelleme: 2 Kas 2026 — sohbet modu + izinli inisiyatif; exe DERLENMEDİ)
 
-### ⚡ 2 Kas — "anlama yavaş, stabil değil" ÖLÇÜLDÜ ve düzeltildi
+### 💡 2 Kas (3) — İzinli inisiyatif: Ultron bir iş TEKLİF eder, "evet" demeden yapmaz
+Kullanıcı: "kendi başına bir şeyler yapmak isteyebilsin ama benden izin alması
+gereksin". Seçimler: **daha aktif** (günde ≤8 teklif), masaüstü + Telegram.
+* `features/inisiyatif.py`: teklif üreticileri (saf fonksiyon) + kapı + bekleyen
+  teklif. **Hiçbir fonksiyon yürütmez**; `kabul` teklifi çağırana verir, komut NORMAL
+  motor yolundan geçer (riskliyse yine güvenlik onayı ister).
+  - Üreticiler (öncelik sırası): **takvim** (25–60 dk sonra başlayan etkinlik →
+    "10 dk önce, HH:MM'de hatırlatayım mı?" — başlıktaki "akşam/gece/rakam" komuttan
+    silinir, yoksa ayrıştırıcı 09:50'yi 21:50 yapardı), **mola** (2 saat kesintisiz →
+    "10 dk mola sayacı kurayım mı?"; inisiyatif açıkken düz mola uyarısının YERİNE —
+    `proactive_events.mola_gerekli_mi`), **gece** (00:30–04:00 hâlâ masadaysa),
+    **alışkanlık önerisi** (`suggestions.oneriler` → `kimlikle_kabul_et`; numara
+    `son_liste` üzerinden ÇÖZÜLMEZ).
+  - Kapı: günde `GUNLUK_AZAMI`=8, iki teklif arası 30 dk (takvim hariç), aynı anda tek
+    teklif, 23:00–08:00 telefona hiç gitmez, masada değilse (bosta ≥5 dk) Telegram,
+    mola/gece telefona gitmez. Reddedilen kimlik bir daha gelmez + tür o gün susar;
+    7 günde 3 ret → tür 7 gün susar. Cevapsız teklif 10 dk'da düşer, aynı gün sorulmaz.
+    Durum `%APPDATA%\ULTRON\inisiyatif.json`.
+  - Cevap: kart/inline düğme (`teklif_evet|hayir|sonra:<kisa>` — eski mesajın düğmesi
+    yeni teklifi onaylamaz) ya da `cevap_coz`: cümlenin TAMAMI "evet/olur/tamam kur…"
+    ise. "olur ama 20 dk olsun" → teklif sessizce düşer (ret SAYILMAZ), cümle normal
+    işlenir. Güvenlik onayı her zaman önce gelir.
+* Sohbetten teklif: kişilik kuralı 11 → model hatırlatma teklif ederse sonuna
+  `[ÖNERİ: <ne zaman> <ne> hatırlat]` yazar. `sohbet.oneri_ayikla` / `akista_gizle`
+  (akış sırasında da görünmez). `inisiyatif.etiket_kabul_edilir`: görünür cevapta teklif
+  SORUSU olmalı, komut ayrıştırılabilen hatırlatma/sayaç olmalı ("her", "önce" yok),
+  soruda saat/süre varsa komutta da aynısı. Kabul edilen teklifin komutu balonun
+  altında yazar: "_(Evet dersen kurulacak: …)_".
+  **Sınav gerçeği:** 4B model etiketi çoğu kez yanlış yazıyor (sorusuz tavsiye altına,
+  "06:30'da kurayım mı?" ↔ "30 dakika sonra", "kitabı önerilir"). Filtre bunların
+  hiçbirini bekletmiyor; yani sohbetten teklif nadiren devreye girer ama yanlış şey
+  kurmaz. Güvenilir kısım deterministik teklifler.
+* UI: `ConfirmationCardWidget(etiketler=)` — teklif kartı "💡 ULTRON'UN ÖNERİSİ".
+  `_motora_ver` (on_user_send_message'ın motor kısmı), `check_initiative` (30 sn döngü,
+  üretim FuncWorkerThread'de), `_teklifi_sun`, `_teklife_cevap` (masaüstü ve Telegram).
+  Ayar: `inisiyatif_acik` (varsayılan açık).
+* Sınav: `scripts/sohbet_sinavi.py qwen3:4b-instruct` → 15–16/20 (yeni `teklif_calismaz`
+  kuralıyla; kalan hatalar değişken: İngilizce, çok soru, beklenen yok). Testler
+  `tests/test_inisiyatif.py` (39) + `test_telegram_onay` TeklifBaglantisiTest (5).
+* ⚠️ Uygulamada canlı DENENMEDİ (kart, toast, Telegram düğmesi). Sıradaki: Faz C (canlı
+  konuşma: masaüstü duplex ölçümü + telefonda "Canlı Konuş" sayfası, Tailscale), Faz D
+  (`plan_executor._adim_guvenlik` `intent` okuyor ama `Arac` `intentler` taşıyor; TV sesi
+  dinlemeyi neyin açtığı sorusu), sonra exe.
+
+### 💬 2 Kas (2) — Gerçek çok turlu sohbet modu (commit `50f8702`)
+`features/sohbet.py`: kişilik (samimi, bedeni yok, yapmış gibi anlatmaz, "kurayım mı?"),
+gerçek user/assistant turları (10 tur / 600 krk), hafıza+alışkanlık+saat sistem
+mesajında; emoji ve sondaki "Ne dersin?" KODLA silinir (`cevabi_temizle`). Ollama
+`/api/chat` (`ollama_chat`, `ollama_chat_stream(mesajlar=)`); motor, masaüstü akışı ve
+Telegram aynı mesajları kullanır. `scripts/sohbet_sinavi.py`: 20 sohbet, 7/20 → 17–18/20.
+qwen2.5:7b 3 kat yavaş + Türkçesi bozuk → elendi. `gemma3:4b` (3,3 GB) indirilmedi —
+kullanıcı onayı yok.
+
+### ⚡ 2 Kas — "anlama yavaş, stabil değil" ÖLÇÜLDÜ ve düzeltildi (commit `bf67f34`)
 15 Eki işi commit edildi (`858a25e`) ve pushlandı; exe derlemesi kullanıcı isteğiyle
 İPTAL edildi (önce yeni özellikler) — **masaüstü kısayolu hâlâ 22 Eyl exe'si.**
 Telegram arşivi (224 tur): başarısızlıkların kaynağı (1) eski exe'deki yazılı onay
@@ -626,6 +679,7 @@ istenmeyen bir yan etkidir.
 
 | Tarih | Yapılan | Sonuç |
 |-------|---------|-------|
+| 2 Kas (3) | **💡 İZİNLİ İNİSİYATİF + SOHBET MODU.** Faz A: gerçek çok turlu sohbet (`features/sohbet.py`, `/api/chat`, emoji/kalıp soru kodla temizlenir, sınav 7/20 → 17–18/20; commit `50f8702`). Faz B: `features/inisiyatif.py` — takvim/mola/gece/alışkanlık teklifleri, günde ≤8, 30 dk aralık, 23–08 sessiz, ret geri gelmez, masada değilse Telegram düğmesi; sohbetten `[ÖNERİ: …]` etiketi sıkı filtreyle (görünür soru + ayrıştırılabilir + saat uyumu). Evet demeden hiçbir şey yürümez | ✅ **1006 test yeşil** (önce 962) · sınav 15–16/20 · ⚠️ canlı denenmedi, exe yok |
 | 2 Kas | **⚡ OLLAMA HAZIR TUTMA + DAYANIKLILIK.** Faz 0+1 commit `858a25e` + push; exe derlemesi iptal. Arşiv + ölçüm: yavaşlık soğuk başlangıç (26,8 sn → sıcak 1 sn), kararsızlık Ollama hataları + eski exe'deki onay hatası. Hazır tutma (-1, açılışta ısıt, çıkışta bırak), otomatik `ollama serve`, tek yeniden deneme (zaman aşımı hariç), anlaşılır hata metni, niyet önbelleği hatayı tutmuyor, Telegram "yazıyor…" | ✅ **942 test yeşil** (önce 916) · canlı: ilk soru 3,1 sn · ⚠️ exe derlenmedi, commit yok |
 | 21 Eyl | **🎙️ CANLI SESLİ SOHBET + ⚡ GECİKME.** Kullanıcı "canlı sesli sohbeti komple elden geçir, bir de çok yavaş cevap veriyor" dedi. **(1)** Oturum kuralları `features/duplex.py`'ye taşındı (durum makinesi): "müziği durdur" artık sohbeti kapatmıyor, 2 sessizlik/2 hata/10 dk tavanı, kapanış özeti, tek gerçek kaynak. `tests/test_duplex.py` (36 test) + arayüz bağlantı testleri yeniden yazıldı. **(2)** Yavaşlık ÖLÇÜLDÜ: `ollama ps` 7b'nin %55'inin işlemcide çalıştığını gösterdi (4 GB VRAM'e sığmıyor) → 10 token/sn; 3b %100 GPU, 74 token/sn. Katman ölçümü: sohbet turunda niyet katmanı 2,1 sn (LLM çağrısı), uygulama açmadaki 1,2 sn ise ölçüm yan etkisi (pencere bekleme tavanı). Kod tarafında `keep_alive` 30 dk, niyet önbelleği, düşünen modellere `think:false`; token tavanı/JSON zorlamasının hız kazandırmadığı dürüstçe not edildi. Kullanıcı `qwen3:4b`'yi seçti, indirme ağ hatasıyla takıldı, kendisi indirecek | ✅ **838 test yeşil** (önce 797) · ⚠️ canlıda denenmedi, model değişimi bekliyor |
 | 16 Eyl | **🎙️ SES KATMANI — MİKROFONSUZ ÖLÇÜM + 7 DÜZELTME.** Kullanıcı "sesli yönetimi kullanacağız" dedi ama mikrofonu yoktu. Teşhis ölçümüyle PC'de çalışan dahili mikrofon bulundu (hoparlörden 1 kHz bip → mikrofonda 12 kat sinyal); config ise "Stereo Karışımı"na ayarlıydı. Kod okunurken canlı sesli sohbetin tanımsız `_on_wake_word` çağırdığı görüldü (13 Ağu'dan beri ölü). `scripts/ses_testi.py` yazıldı: edge-tts (Ahmet/Emel × 3 hız) → Vosk wake word + Google/Vosk STT → gerçek niyet zinciri. İlk çalıştırma **yazılı komutta da** bir hata buldu ("25 dakika odaklan" → WINDOW_FOCUS) ve yanlış uyanmayı ölçtü (%13). Güven puanı ayırt etmedi; "hey"+"ultra" art arda kuralı 150 örnekte karşılaştırılıp seçildi. Yeni: `features/mic_devices.py`, Google→Vosk yedeği, Telegram sesli yanıt (`send_voice` — 15 Eyl'de ölü kod diye silinmişti, bu kez bağlantı testle kilitli), Ayarlar'da canlı seviye çubuğu, `tests/test_olu_referans.py` (git geçmişindeki iki eski hatayı yakaladığı doğrulandı), `tests/conftest.py`. Testler: `test_mic_devices`, `test_ses_tanima` (gerçek WAV'larla çevrimdışı Vosk dahil), `test_telegram_sesli_yanit`, `test_duplex_dongusu`, Ayarlar mikrofon testleri, yönlendirme tablosuna 9 pomodoro/pencere satırı | ✅ **797 test yeşil** (önce 727) · ölçüm: "Hey Ultron" 12/12, yanlış uyanma 17/131 → 4/126, Google 32/32, Vosk 26/32 · exe derlenip dağıtıldı · ⚠️ canlıda denenmedi, commit yok |

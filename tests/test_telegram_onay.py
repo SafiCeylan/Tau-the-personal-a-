@@ -135,5 +135,74 @@ class YaziliOnayBaglantisiTest(unittest.TestCase):
         self.assertNotIn(CHAT, w.pending)
 
 
+class TeklifBaglantisiTest(unittest.TestCase):
+    """İnisiyatif teklifi (features/inisiyatif.py) Telegram'da: "olur" komutu
+    NORMAL yoldan (_process_command → güvenlik dahil) çalıştırır."""
+
+    def setUp(self):
+        import os
+        import tempfile
+        from features import inisiyatif
+        self.ini = inisiyatif
+        self.klasor = tempfile.mkdtemp()
+        self._yama = patch.object(inisiyatif, '_dosya_yolu',
+                                  return_value=os.path.join(self.klasor, 'i.json'))
+        self._yama.start()
+        inisiyatif._durumu_sifirla()
+        self.teklif = inisiyatif.sohbet_teklifi('telegram', '10 dakika sonra çay hatırlat',
+                                                '10 dakika sonrasına çay hatırlatması kurayım mı?')
+        assert self.teklif
+
+    def tearDown(self):
+        import shutil
+        self._yama.stop()
+        self.ini._durumu_sifirla()
+        shutil.rmtree(self.klasor, ignore_errors=True)
+
+    def test_olur_teklifin_komutunu_normal_yoldan_isler(self):
+        w, tg = TelegramWorkerThread(_SahteController()), _SahteTg()
+        with patch.object(TelegramWorkerThread, '_process_command', return_value='kuruldu') as isle:
+            w._handle_text_command(tg, 'TOKEN', CHAT, "Olur")
+        self.assertEqual(isle.call_args.args[3], '10 dakika sonra çay hatırlat')
+        self.assertIsNone(self.ini.bekleyen('telegram'))
+
+    def test_cumle_teklifi_dusurur_ve_kendisi_islenir(self):
+        w, tg = TelegramWorkerThread(_SahteController()), _SahteTg()
+        with patch.object(TelegramWorkerThread, '_process_command', return_value='x') as isle:
+            w._handle_text_command(tg, 'TOKEN', CHAT, "olur ama 20 dakika olsun")
+        self.assertEqual(isle.call_args.args[3], "olur ama 20 dakika olsun")
+        self.assertIsNone(self.ini.bekleyen('telegram'))
+
+    def test_hayir_dugmesi_yurutmez(self):
+        w, tg = TelegramWorkerThread(_SahteController()), _SahteTg()
+        tg.answer_callback = lambda *a: None
+        cq = {'id': '1', 'data': f"teklif_hayir:{self.teklif['kisa']}",
+              'message': {'chat': {'id': CHAT}}}
+        with patch.object(TelegramWorkerThread, '_process_command') as isle:
+            w._handle_callback(tg, 'TOKEN', cq)
+        isle.assert_not_called()
+        self.assertIsNone(self.ini.bekleyen('telegram'))
+
+    def test_eski_mesajin_dugmesi_yeni_teklifi_onaylamaz(self):
+        w, tg = TelegramWorkerThread(_SahteController()), _SahteTg()
+        tg.answer_callback = lambda *a: None
+        cq = {'id': '1', 'data': "teklif_evet:eskikimlik", 'message': {'chat': {'id': CHAT}}}
+        with patch.object(TelegramWorkerThread, '_process_command') as isle:
+            w._handle_callback(tg, 'TOKEN', cq)
+        isle.assert_not_called()
+        self.assertIsNotNone(self.ini.bekleyen('telegram'))
+        self.assertTrue(any('süresi geçmiş' in m for m in tg.mesajlar))
+
+    def test_guvenlik_onayi_tekliften_once_gelir(self):
+        w, tg = TelegramWorkerThread(_SahteController()), _SahteTg()
+        w.pending[CHAT] = ("Bilgisayarı kapat", time.time() + 60)
+        with patch('features.confirmed_executor.onayli_komut_yurut',
+                   return_value=(True, 'kapatılıyor')) as yurut, \
+                patch.object(TelegramWorkerThread, '_process_command') as isle:
+            w._handle_text_command(tg, 'TOKEN', CHAT, "evet")
+        yurut.assert_called_once()
+        isle.assert_not_called()
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -110,12 +110,18 @@ class FocusBridge(QObject):
         self.close_window_requested.emit()
 
 
+GUVENLIK_ETIKETLERI = ("⚠️ ULTRON GÜVENLİK PROTOKOLÜ ONAYI GEREKLİ",
+                       "✅ EVET, İŞLEMİ ÇALIŞTIR", "❌ İPTAL ET")
+
+
 class ConfirmationCardWidget(QFrame):
     """Holografik Ultron Güvenlik Onay Kartı Overlay"""
-    def __init__(self, message_text: str, on_confirm, on_cancel, parent=None):
+    def __init__(self, message_text: str, on_confirm, on_cancel, parent=None, etiketler=None):
         super().__init__(parent)
         self.on_confirm = on_confirm
         self.on_cancel = on_cancel
+        # (başlık, evet, hayır) — inisiyatif teklifi güvenlik kartı gibi görünmesin
+        self.etiketler = etiketler or GUVENLIK_ETIKETLERI
         self.init_ui(message_text)
 
     def init_ui(self, message_text: str):
@@ -130,7 +136,7 @@ class ConfirmationCardWidget(QFrame):
         layout = QVBoxLayout(self)
         layout.setSpacing(10)
 
-        title = QLabel("⚠️ ULTRON GÜVENLİK PROTOKOLÜ ONAYI GEREKLİ")
+        title = QLabel(self.etiketler[0])
         title.setStyleSheet("color: #ff4d58; font-size: 11px; font-weight: 900; letter-spacing: 1.5px;")
         layout.addWidget(title)
 
@@ -142,7 +148,7 @@ class ConfirmationCardWidget(QFrame):
         btn_layout = QHBoxLayout()
         btn_layout.setSpacing(10)
 
-        confirm_btn = QPushButton("✅ EVET, İŞLEMİ ÇALIŞTIR")
+        confirm_btn = QPushButton(self.etiketler[1])
         confirm_btn.setCursor(Qt.PointingHandCursor)
         confirm_btn.setStyleSheet("""
             QPushButton {
@@ -158,7 +164,7 @@ class ConfirmationCardWidget(QFrame):
         """)
         confirm_btn.clicked.connect(self._do_confirm)
 
-        cancel_btn = QPushButton("❌ İPTAL ET")
+        cancel_btn = QPushButton(self.etiketler[2])
         cancel_btn.setCursor(Qt.PointingHandCursor)
         cancel_btn.setStyleSheet("""
             QPushButton {
@@ -289,7 +295,7 @@ class UltronFocusViewWidget(QWidget):
     # ------------------------------------------------------------------
     # Güvenlik onay kartı (web sayfasının ÜSTÜNDE duran Qt katmanı)
     # ------------------------------------------------------------------
-    def add_confirmation_card(self, message_text: str, on_confirm, on_cancel):
+    def add_confirmation_card(self, message_text: str, on_confirm, on_cancel, etiketler=None):
         self.hide_confirmation_card()
 
         def _wrap(cb):
@@ -299,7 +305,8 @@ class UltronFocusViewWidget(QWidget):
                     cb()
             return _inner
 
-        card = ConfirmationCardWidget(message_text, _wrap(on_confirm), _wrap(on_cancel), self)
+        card = ConfirmationCardWidget(message_text, _wrap(on_confirm), _wrap(on_cancel), self,
+                                      etiketler=etiketler)
         self._confirm_card = card
         self._place_confirmation_card()
         card.show()

@@ -23,7 +23,7 @@ KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, KOK)
 
 from core.paths import veri_dizini            # noqa: E402
-from features import ollama, sohbet           # noqa: E402
+from features import inisiyatif, ollama, sohbet   # noqa: E402
 
 # Saat sabit: "gece yarısını geçti" gibi beklentiler tekrarlanabilir olsun
 SIMDI = datetime(2026, 11, 2, 23, 40)
@@ -74,8 +74,16 @@ KURALLAR = {
 _EMOJI = re.compile("[\U0001F300-\U0001FAFF☀-➿]")
 
 
-def puanla(ad, cevap, beklenen):
+# Kişilik kuralı 11: hatırlatma teklif eden cevap [ÖNERİ: …] taşımalı ve
+# inisiyatif motoru etiketi KABUL etmeli — yoksa kullanıcının "olur"u boşa gider.
+# Reddedilen etiket hata sayılmaz: kullanıcı görmez, hiçbir şey bekletilmez.
+_TEKLIF_SORUSU = re.compile(r"\b(hatırlat|kur)(ayım|abilirim)\b", re.I)
+
+
+def puanla(ad, cevap, beklenen, komut=None):
     hatalar = [k for k, r in KURALLAR.items() if r.search(cevap)]
+    if _TEKLIF_SORUSU.search(cevap) and not (komut and inisiyatif.etiket_kabul_edilir(cevap, komut)):
+        hatalar.append("teklif_calismaz")
     if len(re.findall(r"ister misin", cevap, re.I)) > 1:
         hatalar.append("cok_ister_misin")
     if cevap.count("?") > 2:
@@ -100,16 +108,23 @@ def sina(model, url):
         cevap, _ = ollama.ollama_chat(mesajlar, ollama_url=url, model=model,
                                       keep_alive="10m", timeout=120)
         sure = time.perf_counter() - t0
+        komut = sohbet.oneri_ayikla(cevap)[1]
         cevap = sohbet.cevabi_temizle(cevap)   # kullanıcının GÖRDÜĞÜ metin puanlanır
-        sonuclar.append((ad, cumle, onceki, cevap, sure, puanla(ad, cevap, beklenen)))
+        hatalar = puanla(ad, cevap, beklenen, komut)
+        if komut:
+            durum = "kabul" if inisiyatif.etiket_kabul_edilir(cevap, komut) else "REDDEDİLDİ"
+            cevap += f"\n[teklif komutu ({durum}): {komut}]"
+        sonuclar.append((ad, cumle, onceki, cevap, sure, hatalar))
     return sonuclar
 
 
 def rapor(model, sonuclar):
     gecen = sum(1 for s in sonuclar if not s[5])
     sureler = [s[4] for s in sonuclar]
+    etiket = sum(1 for s in sonuclar if "[teklif komutu" in s[3])
+    kabul = sum(1 for s in sonuclar if "[teklif komutu (kabul)" in s[3])
     ozet = (f"{model}: {gecen}/{len(sonuclar)} temiz · ort {sum(sureler)/len(sureler):.1f} sn · "
-            f"en uzun {max(sureler):.1f} sn")
+            f"en uzun {max(sureler):.1f} sn · etiket {etiket} (kabul {kabul})")
     md = [f"# Sohbet sınavı — {model}\n\n{ozet}\n\nSaat sabit: {sohbet.zaman_satiri(SIMDI)}\n"]
     for ad, cumle, onceki, cevap, sure, hatalar in sonuclar:
         md.append(f"\n## {ad} — {'✅' if not hatalar else '❌ ' + ', '.join(hatalar)} ({sure:.1f} sn)\n")

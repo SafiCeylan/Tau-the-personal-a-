@@ -191,12 +191,18 @@ class ChatBubble(QWidget):
         return f'<div style="color: #f5e6e8; font-family: Consolas, Segoe UI, sans-serif;">{escaped}</div>'
 
 
+GUVENLIK_ETIKETLERI = ("⚠️ ULTRON GÜVENLİK PROTOKOLÜ ONAYI GEREKLİ",
+                       "✅ EVET, İŞLEMİ ÇALIŞTIR", "❌ İPTAL ET")
+
+
 class ConfirmationCardWidget(QFrame):
     """Holografik Ultron Güvenlik Onay Kartı — Tıklanabilir Onay / İptal Butonları"""
-    def __init__(self, message_text: str, on_confirm, on_cancel, parent=None):
+    def __init__(self, message_text: str, on_confirm, on_cancel, parent=None, etiketler=None):
         super().__init__(parent)
         self.on_confirm = on_confirm
         self.on_cancel = on_cancel
+        # (başlık, evet, hayır) — inisiyatif teklifi güvenlik kartı gibi görünmesin
+        self.etiketler = etiketler or GUVENLIK_ETIKETLERI
         self.init_ui(message_text)
 
     def init_ui(self, message_text: str):
@@ -212,7 +218,7 @@ class ConfirmationCardWidget(QFrame):
         layout = QVBoxLayout(self)
         layout.setSpacing(8)
 
-        title = QLabel("⚠️ ULTRON GÜVENLİK PROTOKOLÜ ONAYI GEREKLİ")
+        title = QLabel(self.etiketler[0])
         title.setStyleSheet("border: none; background: transparent; color: #ff4d58; font-size: 11px; font-weight: 900; letter-spacing: 1.5px;")
         layout.addWidget(title)
 
@@ -224,7 +230,7 @@ class ConfirmationCardWidget(QFrame):
         btn_layout = QHBoxLayout()
         btn_layout.setSpacing(8)
 
-        confirm_btn = QPushButton("✅ EVET, İŞLEMİ ÇALIŞTIR")
+        confirm_btn = QPushButton(self.etiketler[1])
         confirm_btn.setCursor(Qt.PointingHandCursor)
         confirm_btn.setStyleSheet("""
             QPushButton {
@@ -242,7 +248,7 @@ class ConfirmationCardWidget(QFrame):
         """)
         confirm_btn.clicked.connect(self._do_confirm)
 
-        cancel_btn = QPushButton("❌ İPTAL ET")
+        cancel_btn = QPushButton(self.etiketler[2])
         cancel_btn.setCursor(Qt.PointingHandCursor)
         cancel_btn.setStyleSheet("""
             QPushButton {
@@ -287,8 +293,8 @@ class ChatViewWidget(QWidget):
         super().__init__(parent)
         self.init_ui()
 
-    def add_confirmation_card(self, message_text: str, on_confirm, on_cancel):
-        card = ConfirmationCardWidget(message_text, on_confirm, on_cancel)
+    def add_confirmation_card(self, message_text: str, on_confirm, on_cancel, etiketler=None):
+        card = ConfirmationCardWidget(message_text, on_confirm, on_cancel, etiketler=etiketler)
         count = self.messages_layout.count()
         self.messages_layout.insertWidget(count - 1, card)
         QTimer.singleShot(50, lambda: self.scroll_area.verticalScrollBar().setValue(

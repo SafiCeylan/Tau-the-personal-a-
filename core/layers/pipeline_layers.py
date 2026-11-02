@@ -1043,9 +1043,11 @@ class LLMCoreLayer:
             try:
                 from features.llm_gateway import llm_uret
                 from features.ollama import hata_mesaji_mi
-                from features.sohbet import cevabi_temizle
+                from features.sohbet import cevabi_temizle, oneri_ayikla
                 ans, _ctx = llm_uret(provider, ctx.enriched_prompt, self.config,
                                      mesajlar=ctx.sohbet_mesajlari)
+                if not hata_mesaji_mi(ans):
+                    ctx.sohbet_onerisi = oneri_ayikla(ans)[1]
                 # Hata bildiriminin "⚠️" işareti emoji temizliğine gitmesin
                 ctx.llm_response = (ans if hata_mesaji_mi(ans) else cevabi_temizle(ans)) \
                     or "Yanıt alınamadı."

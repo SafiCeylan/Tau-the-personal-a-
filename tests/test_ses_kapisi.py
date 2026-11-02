@@ -151,6 +151,7 @@ class ArayuzTest(unittest.TestCase):
         p = MagicMock()
         p.pending_confirmation_cmd = None
         p.recent_chat_history = []
+        p._motora_ver = lambda *a, **k: tw.TauMainWindow._motora_ver(p, *a, **k)
         with patch.object(tw, 'EngineWorkerThread') as isci:
             tw.TauMainWindow.on_user_send_message(p, ORTAM_CUMLELERI[0], input_type="voice")
         isci.assert_called_once()

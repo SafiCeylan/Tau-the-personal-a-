@@ -157,6 +157,24 @@ bekleyen öneri var mı
 > • Mesaj gönderen komutlar (WhatsApp/mail/dosya gönderme) **asla** öneriye dönüşmez.
 > Öneriler `ne öğrendin` raporunun sonunda da görünür.
 
+### 🙋 Ultron kendisi sorar (izinli inisiyatif)
+Ultron bazen kendiliğinden bir iş **teklif eder** ve cevabını bekler:
+- 2 saattir ara vermeden çalışıyorsan → "10 dakikalık mola sayacı kurayım mı?"
+- Takvimde 25–60 dk sonra bir etkinlik varsa → "10 dakika önce hatırlatayım mı?"
+- Gece 00:30'dan sonra hâlâ bilgisayar başındaysan → "yatma vakti hatırlatayım mı?"
+- Alışkanlık önerileri (yukarıdaki) de bu yoldan sorulabilir.
+- Sohbette "su içmeyi unutuyorum" dersen → "1 saat sonrasına hatırlatma kurayım mı?"
+  (altında _Evet dersen kurulacak: …_ yazar)
+```
+evet / olur / tamam / kur                 ← teklifi yapar
+hayır / gerek yok / istemiyorum           ← bir daha sormaz
+şimdi değil / sonra                       ← bugünlük geçer, ret sayılmaz
+```
+> • **Evet demeden hiçbir şey yapılmaz.** Başka bir şey yazarsan teklif düşer.
+> • Günde en çok 8 teklif, iki teklif arası en az 30 dk; 23:00–08:00 telefona gelmez.
+> • Bilgisayarın başındaysan masaüstünde kart, değilsen Telegram'da düğmeler.
+> • Kapatmak için ayarlarda `inisiyatif_acik: false`.
+
 ## 📂 DOSYA
 ```
 indirilenler'deki son pdf'i aç

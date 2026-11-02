@@ -25,6 +25,7 @@
   "duplex_max_dakika": 10,
   "llm_intent_enabled": true,
   "ollama_hazir_tut": true,
+  "inisiyatif_acik": true,
   "ajan_modu": "kapali",
   "ajan_max_adim": 5,
   "claude_api_key": "",

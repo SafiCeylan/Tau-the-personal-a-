@@ -108,32 +108,44 @@ def _hafizayi_buda(simdi: datetime) -> None:
         _UYARILAN_ETKINLIKLER.pop(k, None)
 
 
-def _mola_kontrolu(simdi: datetime) -> Optional[str]:
+def mola_gerekli_mi(simdi: datetime) -> bool:
+    """2 saat kesintisiz çalışma doldu mu? True dönerse sayaç sıfırlanır —
+    aynı mola iki kez söylenmez. İnisiyatif motoru bunu "mola sayacı kurayım
+    mı?" teklifine çevirir; `proaktif_olaylari_kontrol_et(mola=True)` düz
+    bildirime."""
     global _SON_MOLA_ZAMANI
 
     bosta = bosta_gecen_sure_sn()
     if bosta is None:
-        return None                      # ölçemiyorsak uyarı da yok
+        return False                     # ölçemiyorsak uyarı da yok
 
     if bosta >= MOLA_ESIGI_SN:
         # Kullanıcı zaten ara vermiş; sayaç dönüşünden itibaren yeniden işler.
         _SON_MOLA_ZAMANI = simdi
-        return None
+        return False
 
     if _SON_MOLA_ZAMANI is None:
         _SON_MOLA_ZAMANI = simdi         # ilk ölçüm: şimdiden saymaya başla
-        return None
+        return False
 
     if (simdi - _SON_MOLA_ZAMANI).total_seconds() < MOLA_SURESI_SN:
-        return None
+        return False
 
     _SON_MOLA_ZAMANI = simdi
+    return True
+
+
+def _mola_kontrolu(simdi: datetime) -> Optional[str]:
+    if not mola_gerekli_mi(simdi):
+        return None
     return ("🧘 **Mola Zamanı:** 2 saattir ara vermeden çalışıyorsun. "
             "5 dakika gözlerini dinlendirip bir bardak su almayı unutma!")
 
 
-def proaktif_olaylari_kontrol_et() -> List[str]:
-    """Bildirilecek mesajları döner. Hiçbir şey yoksa boş liste."""
+def proaktif_olaylari_kontrol_et(mola: bool = True) -> List[str]:
+    """Bildirilecek mesajları döner. Hiçbir şey yoksa boş liste.
+
+    `mola=False`: mola uyarısını inisiyatif motoru teklif olarak soruyor."""
     simdi = datetime.now()
     bildirimler: List[str] = []
 
@@ -156,9 +168,9 @@ def proaktif_olaylari_kontrol_et() -> List[str]:
             f"📅 **Yaklaşan Etkinlik{kalan}:** {baslik}" + (f" — {yer}" if yer else "")
         )
 
-    mola = _mola_kontrolu(simdi)
-    if mola:
-        bildirimler.append(mola)
+    mola_metni = _mola_kontrolu(simdi) if mola else None
+    if mola_metni:
+        bildirimler.append(mola_metni)
 
     return bildirimler
 

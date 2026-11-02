@@ -77,6 +77,9 @@ class UltronContext:
     # Gerçek çok turlu sohbet (features/sohbet.py): Ollama /api/chat mesajları.
     # Ollama dışındaki sağlayıcılar enriched_prompt'u kullanmaya devam eder.
     sohbet_mesajlari: List[Dict[str, str]] = field(default_factory=list)
+    # Sohbet cevabındaki "[ÖNERİ: komut]" etiketi (features/inisiyatif.py):
+    # kullanıcı "olur" derse çalışacak komut. Kendiliğinden YÜRÜTÜLMEZ.
+    sohbet_onerisi: Optional[str] = None
     
     # 10. LLM Core
     llm_response: str = ""

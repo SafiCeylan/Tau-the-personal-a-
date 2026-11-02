@@ -35,7 +35,8 @@ from features import scheduler as zamanlayici
 from features.kobold import kobold_generate
 from features.ollama import (ollama_generate, ollama_chat_stream, keep_alive_sec,
                              ULASILAMIYOR as OLLAMA_ULASILAMIYOR)
-from features.sohbet import cevabi_temizle, emoji_sil
+from features.sohbet import akista_gizle, cevabi_temizle, emoji_sil, oneri_ayikla
+from features import inisiyatif
 from features.tau_backend import tau_backend_soru_sor
 from features.gemini import gemini_generate
 
@@ -95,6 +96,9 @@ CONFIRM_PHRASES = {
 
 # Onay kartı bu süre içinde yanıtlanmazsa bekleyen komut otomatik iptal edilir (ms)
 CONFIRMATION_TIMEOUT_MS = 60_000
+
+# İnisiyatif teklifi kartı — güvenlik kartıyla karışmasın
+TEKLIF_ETIKETLERI = ("💡 ULTRON'UN ÖNERİSİ", "✅ EVET", "✖ HAYIR")
 
 
 def build_ultron_icon() -> QIcon:
@@ -176,7 +180,7 @@ class AIWorkerThread(QThread):
 class StreamWorkerThread(QThread):
     """Ollama /api/chat streaming: her token geldiğinde sinyal atar."""
     token_signal = pyqtSignal(str)
-    finished_signal = pyqtSignal(str)
+    finished_signal = pyqtSignal(str, str)   # (gösterilecek metin, [ÖNERİ] komutu | "")
     error_signal = pyqtSignal(str)
 
     def __init__(self, prompt, config, mesajlar=None):
@@ -196,7 +200,8 @@ class StreamWorkerThread(QThread):
                 dusunme=self.config.get('ollama_dusunme'),
                 mesajlar=self.mesajlar,
             )
-            self.finished_signal.emit(cevabi_temizle(full) or "Yanıt alınamadı.")
+            self.finished_signal.emit(cevabi_temizle(full) or "Yanıt alınamadı.",
+                                      oneri_ayikla(full)[1] or "")
         except Exception as e:
             # Ağ hatasının ham metni (HTTPConnectionPool...) kullanıcıya gitmesin
             if type(e).__module__.startswith('requests'):
@@ -759,6 +764,15 @@ class TelegramWorkerThread(QThread):
             tg.send_message(token, chat_id,
                             "🛡️ Bekleyen onay, yeni bir komut girildiği için iptal edildi.")
 
+        # İnisiyatif teklifine kısa cevap ("olur", "gerek yok"). Başka bir cümle
+        # teklifi sessizce düşürür ve normal komut olarak işlenir.
+        if inisiyatif.bekleyen('telegram'):
+            cevap = inisiyatif.cevap_coz(text)
+            if cevap:
+                self._teklife_cevap(tg, token, chat_id, cevap)
+                return None
+            inisiyatif.birak('telegram')
+
         with self._mesgul(tg, token, chat_id):
             reply = self._process_command(tg, token, chat_id, text)
         if reply:
@@ -825,7 +839,15 @@ class TelegramWorkerThread(QThread):
                     return None  # foto zaten gitti, ayrıca metin gerekmez
 
         # Engine artık hem deterministik sonucu hem LLM cevabını final_output'ta hazırlar
-        return engine_ctx.final_output or "Yanıt alınamadı."
+        cevap = engine_ctx.final_output or "Yanıt alınamadı."
+
+        # Sohbet bir iş teklif ettiyse ("kurayım mı? [ÖNERİ: …]") "olur"u bekler;
+        # tam olarak neyin kurulacağı cevabın altında yazılır
+        if engine_ctx.sohbet_onerisi:
+            teklif = inisiyatif.sohbet_teklifi('telegram', engine_ctx.sohbet_onerisi, cevap)
+            if teklif:
+                cevap += inisiyatif.teklif_notu(teklif)
+        return cevap
 
     def _handle_voice_message(self, tg, token, chat_id, voice):
         """🎙️ Telegram sesli mesajı: indir → OGG/Opus çöz → STT (Google, yoksa Vosk)
@@ -940,7 +962,39 @@ class TelegramWorkerThread(QThread):
         if not allowed or str(chat_id) != allowed:
             return
 
+        if data.startswith('teklif_'):
+            cevap, _, kisa = data[len('teklif_'):].partition(':')
+            self._teklife_cevap(tg, token, chat_id, cevap, kisa or None)
+            return
+
         self._bekleyeni_sonuclandir(tg, token, chat_id, data == 'ultron_confirm')
+
+    def _teklife_cevap(self, tg, token, chat_id, cevap, kisa=None):
+        """İnisiyatif teklifine Telegram'dan gelen cevap (düğme ya da yazı).
+        Evet → teklifin komutu NORMAL komut yolundan geçer (güvenlik dahil)."""
+        if cevap == 'evet':
+            teklif = inisiyatif.kabul('telegram', kisa)
+        elif cevap == 'hayir':
+            teklif = inisiyatif.reddet('telegram', kisa)
+        else:
+            teklif = inisiyatif.ertele('telegram', kisa)
+        if not teklif:
+            tg.send_message(token, chat_id, "⏱️ Bu teklifin süresi geçmiş.")
+            return
+        if cevap == 'hayir':
+            tg.send_message(token, chat_id, "👍 Tamam, bunu bir daha sormam."
+                            if teklif['tur'] != 'sohbet' else "👍 Tamam.")
+            return
+        if cevap != 'evet':
+            tg.send_message(token, chat_id, "👍 Peki, sonra.")
+            return
+        if teklif.get('oneri_id'):
+            with self._mesgul(tg, token, chat_id):
+                sonuc = inisiyatif.oneriyi_uygula(teklif)
+            tg.send_message(token, chat_id, sonuc)
+            self.activity_signal.emit(teklif['metin'], sonuc)
+            return
+        self._handle_text_command(tg, token, chat_id, teklif['komut'])
 
     def _bekleyeni_sonuclandir(self, tg, token, chat_id, onay: bool):
         """Bekleyen onayı buton ya da yazılı cevapla sonuçlandırır (tek yol)."""
@@ -1625,6 +1679,18 @@ class TauMainWindow(QMainWindow):
             )
             # iptalden sonra yeni mesaj normal akışta işlenmeye devam eder
 
+        # 0.5 İnisiyatif teklifine kısa cevap ("olur", "gerek yok"). Başka bir
+        #     cümle teklifi sessizce düşürür (ret sayılmaz) ve normal işlenir.
+        if inisiyatif.bekleyen('masaustu'):
+            cevap = inisiyatif.cevap_coz(text)
+            if cevap:
+                self._teklife_cevap(cevap)
+                return
+            inisiyatif.birak('masaustu')
+
+        self._motora_ver(text, input_type)
+
+    def _motora_ver(self, text: str, input_type: str = "text"):
         # 1. Çok turlu sohbet geçmişine ekle
         self.recent_chat_history.append({"role": "user", "text": text})
         self._trim_history()
@@ -1651,6 +1717,8 @@ class TauMainWindow(QMainWindow):
             # Ajan riskli bir araçta durduysa onaylanınca ONUN komut cümlesi
             # çalışır (kullanıcının serbest cümlesi yürütücünün kalıplarına uymayabilir).
             self.pending_confirmation_cmd = getattr(engine_ctx, 'onay_komutu', None) or text
+            # Aynı anda iki "evet" bekleyen soru olmasın: güvenlik onayı kazanır
+            inisiyatif.birak('masaustu')
             self.pending_confirmation_timer.start(CONFIRMATION_TIMEOUT_MS)
 
             def _on_confirm():
@@ -1723,7 +1791,8 @@ class TauMainWindow(QMainWindow):
 
         worker = StreamWorkerThread(prompt, self.controller.config, mesajlar)
         worker.token_signal.connect(self._on_stream_token)
-        worker.finished_signal.connect(lambda full: self._on_stream_done(user_text, full))
+        worker.finished_signal.connect(
+            lambda full, komut: self._on_stream_done(user_text, full, komut))
         worker.error_signal.connect(self._on_stream_error)
         self._track_worker(worker)
         self.ai_worker = worker
@@ -1736,15 +1805,19 @@ class TauMainWindow(QMainWindow):
     def _flush_stream(self):
         if self._stream_dirty and self._stream_bubble is not None:
             self._stream_dirty = False
-            partial = ''.join(self._stream_parts)
+            # "[ÖNERİ: …]" etiketi akarken ekrana düşmesin
+            partial = akista_gizle(''.join(self._stream_parts))
             self._stream_bubble.update_text(partial + " ▌")
             self.chat_view.scroll_to_bottom()
             self.ultron_focus_view.update_stream(partial)
 
-    def _on_stream_done(self, user_text: str, full: str):
+    def _on_stream_done(self, user_text: str, full: str, oneri_komutu: str = ""):
         self._stream_timer.stop()
+        # Sohbet bir iş teklif ettiyse kullanıcının "olur"unu bekler — YÜRÜTMEZ.
+        # Neyin kurulacağı balonun altında yazar (seslendirilmez, geçmişe girmez).
+        teklif = inisiyatif.sohbet_teklifi('masaustu', oneri_komutu, full) if oneri_komutu else None
         if self._stream_bubble is not None:
-            self._stream_bubble.update_text(full)
+            self._stream_bubble.update_text(full + (inisiyatif.teklif_notu(teklif) if teklif else ""))
             self.chat_view.scroll_to_bottom()
         self._stream_bubble = None
 
@@ -1869,16 +1942,118 @@ class TauMainWindow(QMainWindow):
         """
         try:
             from features.proactive_events import proaktif_olaylari_kontrol_et
-            bildirimler = proaktif_olaylari_kontrol_et()
+            # İnisiyatif açıkken mola düz uyarı değil, "sayaç kurayım mı?" teklifi
+            bildirimler = proaktif_olaylari_kontrol_et(mola=not self._inisiyatif_acik())
         except Exception as e:
             print(f"[TAU] Proaktif olay kontrolü hatası: {e}")
-            return
+            bildirimler = []
 
         for mesaj in bildirimler:
             self._post_assistant(mesaj)
             # Toast gövdesi Markdown göstermez — yıldızları ayıklayıp gönder.
             self._show_system_notification("ULTRON", mesaj.replace('**', ''))
             self._telegram_bildir(mesaj)
+
+        self.check_initiative()
+
+    # ------------------------------------------------------------------
+    # 💡 İnisiyatif: Ultron bir iş TEKLİF eder, "evet" demeden yapmaz
+    # ------------------------------------------------------------------
+    def _inisiyatif_acik(self) -> bool:
+        return bool(self.controller.config.get('inisiyatif_acik', True))
+
+    def check_initiative(self):
+        """Teklif üretimi arka planda (öneri motoru arşivi okur); sonuç ana
+        thread'de kart ya da Telegram mesajı olur. Kapı kuralları modülde."""
+        if not self._inisiyatif_acik() or getattr(self, '_teklif_isci', None) is not None:
+            return
+        cfg = self.controller.config
+        telegram_var = bool((cfg.get('telegram_token') or '').strip()
+                            and str(cfg.get('telegram_chat_id') or '').strip())
+
+        def _uret():
+            from features import proactive_events as pe
+            simdi = datetime.now()
+            bosta = pe.bosta_gecen_sure_sn()
+            aktif = bosta is not None and bosta < inisiyatif.AKTIF_ESIGI_SN
+            return inisiyatif.siradaki(simdi, bosta, telegram_var=telegram_var,
+                                       mola_gerekli=aktif and pe.mola_gerekli_mi(simdi))
+
+        def _bitti(teklif):
+            self._teklif_isci = None
+            if teklif:
+                self._teklifi_sun(teklif)
+
+        def _hata(err):
+            self._teklif_isci = None
+            print(f"[TAU] İnisiyatif hatası: {err}")
+
+        worker = FuncWorkerThread(_uret)
+        worker.finished_signal.connect(_bitti)
+        worker.error_signal.connect(_hata)
+        self._track_worker(worker)
+        self._teklif_isci = worker
+        worker.start()
+
+    def _teklifi_sun(self, teklif: dict):
+        metin = teklif['metin']
+        if teklif['kanal'] == 'telegram':
+            cfg = self.controller.config
+            from features import telegram_bridge as tg
+            worker = FuncWorkerThread(
+                tg.send_message, (cfg.get('telegram_token') or '').strip(),
+                str(cfg.get('telegram_chat_id') or '').strip(), f"💡 {metin}",
+                tg.teklif_butonlari(teklif['kisa']))
+            self._track_worker(worker)
+            worker.start()
+            return
+
+        kisa = teklif['kisa']
+
+        def evet():
+            self._teklife_cevap('evet', kisa)
+
+        def hayir():
+            self._teklife_cevap('hayir', kisa)
+
+        self.chat_view.add_confirmation_card(metin, evet, hayir, etiketler=TEKLIF_ETIKETLERI)
+        self.ultron_focus_view.add_confirmation_card(metin, evet, hayir,
+                                                     etiketler=TEKLIF_ETIKETLERI)
+        # "olur ama 20 dakika olsun" gibi bir cevap da bağlamı görsün
+        self.recent_chat_history.append({"role": "assistant", "text": metin})
+        self._trim_history()
+        self._show_system_notification("ULTRON önerisi", metin)
+
+    def _teklife_cevap(self, cevap: str, kisa=None):
+        """Masaüstü teklif cevabı (kart düğmesi ya da yazı). Evet → komut normal
+        motor yolundan geçer: riskliyse yine güvenlik onayı ister."""
+        if cevap == 'evet':
+            teklif = inisiyatif.kabul('masaustu', kisa)
+        elif cevap == 'hayir':
+            teklif = inisiyatif.reddet('masaustu', kisa)
+        else:
+            teklif = inisiyatif.ertele('masaustu', kisa)
+        if not teklif:
+            if kisa is not None:          # eski kartın düğmesi
+                self._post_assistant("⏱️ Bu teklifin süresi geçmiş.", speak=False)
+            return
+        if not self.pending_confirmation_cmd:
+            self.ultron_focus_view.hide_confirmation_card()
+        if cevap == 'hayir':
+            self._post_assistant("👍 Tamam, bunu bir daha sormam."
+                                 if teklif['tur'] != 'sohbet' else "👍 Tamam.", speak=False)
+            return
+        if cevap != 'evet':
+            self._post_assistant("👍 Peki, sonra.", speak=False)
+            return
+        if teklif.get('oneri_id'):
+            worker = FuncWorkerThread(inisiyatif.oneriyi_uygula, teklif)
+            worker.finished_signal.connect(self._post_assistant)
+            worker.error_signal.connect(lambda err: self._post_assistant(f"⚠️ {err}"))
+            self._track_worker(worker)
+            worker.start()
+            return
+        self._motora_ver(teklif['komut'])
 
     def check_calendar_sync(self):
         """
