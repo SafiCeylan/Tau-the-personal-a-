@@ -83,6 +83,32 @@ class MesajKurulumuTest(unittest.TestCase):
         self.assertTrue(m[-1]['content'].startswith('[PANO İÇERİĞİ]'))
         self.assertTrue(m[-1]['content'].endswith('Kullanıcı: özetle'))
 
+    def test_sesli_turda_kisa_cevap_kurali_sistemin_sonunda(self):
+        sesli = sohbet.mesajlari_kur('canım sıkkın', simdi=SIMDI, sesli=True)[0]['content']
+        yazili = sohbet.mesajlari_kur('canım sıkkın', simdi=SIMDI)[0]['content']
+        self.assertTrue(sesli.endswith(sohbet.SESLI_KURAL))
+        self.assertIn('En fazla 2 kısa cümle', sesli)
+        self.assertNotIn('SESLİ KONUŞUYORSUNUZ', yazili)
+
+    def test_motor_sesli_kurali_yalniz_okunan_kanalda_ekler(self):
+        """Canlı Konuş / masaüstü mikrofon: cevap okunur → kısa. Telegram sesli
+        mesajında cevap yazılı da gider (kanal = chat_id) → kural YOK."""
+        from core.context import UltronContext
+        from core.layers.pipeline_layers import PromptGeneratorLayer
+
+        def sistem(input_type, kanal):
+            ctx = UltronContext(raw_input='canım sıkkın', input_type=input_type)
+            ctx.normalized_input = 'canım sıkkın'
+            ctx.intent = 'GENERAL_CONVERSATION'
+            ctx.kanal = kanal
+            return PromptGeneratorLayer({}).process(ctx).sohbet_mesajlari[0]['content']
+
+        self.assertIn('SESLİ KONUŞUYORSUNUZ', sistem('voice', 'canli'))
+        self.assertIn('SESLİ KONUŞUYORSUNUZ', sistem('voice', 'desktop'))
+        self.assertNotIn('SESLİ KONUŞUYORSUNUZ', sistem('voice', '12345'))
+        self.assertNotIn('SESLİ KONUŞUYORSUNUZ', sistem('text', 'canli'))
+        self.assertNotIn('SESLİ KONUŞUYORSUNUZ', sistem('text', 'desktop'))
+
     def test_kisilik_kalip_soruyu_ORNEK_VERMEZ(self):
         """Kuralda örnek olarak yazınca model ifadeyi öğreniyor (2. sınav: 17/20)."""
         self.assertNotIn('Ne dersin', sohbet.KISILIK)

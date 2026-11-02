@@ -414,11 +414,14 @@ sus                                       ← konuşmayı anında keser
 
 ### 📞 Telefonda canlı konuşma (Canlı Konuş)
 Telegram'da **🎙️ Canlı Konuş** düğmesine bas (ya da `/canli` yaz) → gelen düğmeye dokun →
-açılan sayfada **Konuşmaya başla** → mikrofona izin ver. Konuş, susunca (~1 sn) cümle gider,
-Ultron sesiyle cevap verir ve yeniden dinler. Sesli komutlar da çalışır; riskli olanlar
-"evet" demeni bekler. Ultron konuşurken araya girersen susar ("Konuşurken sözünü
-kesebileyim" kutusu). Bitirmek için **Bitir**'e bas ya da "tamam / kapat / sohbeti bitir" de;
-3 dakika konuşmazsan sayfa kendiliğinden durur. Sesli konuşamadığın yerde alttaki
+açılan sayfada **Konuşmaya başla** → mikrofona izin ver. **Dinleme senin elinde:** küreye
+dokun → konuş → susunca (~1 sn) ya da küreye tekrar dokununca cümle gider → Ultron sesiyle
+cevap verir ve **"Konuşmak için dokun"** diye bekler (bu sırada hiçbir şey dinlenmez).
+Ultron konuşurken küreye dokunursan susar ve seni dinler. Sesli konuşmada cevaplar kısadır
+(1-2 cümle). Sesli komutlar da çalışır; riskli olanlar "evet" demeni bekler.
+Eller serbest istersen **"Sürekli dinle"** kutusunu işaretle: her cevaptan sonra kendiliğinden
+dinler, araya sesle de girebilirsin. Bitirmek için **Bitir**'e bas ya da "tamam / kapat /
+sohbeti bitir" de; 3 dakika konuşmazsan mikrofon kapanır. Sesli konuşamadığın yerde alttaki
 "Ya da yaz…" kutusu var.
 ```
 /canli                                    ← bağlantı düğmesini gönderir
@@ -426,7 +429,8 @@ kesebileyim" kutusu). Bitirmek için **Bitir**'e bas ya da "tamam / kapat / sohb
 > **Bir kerelik kurulum (Tailscale — telefon her yerden, yalnız SENİN cihazların):**
 > 1. Bilgisayara ve telefona Tailscale kur, ikisinde de aynı hesapla giriş yap.
 > 2. Tailscale yönetim paneli → DNS → **MagicDNS** ve **HTTPS Certificates**'ı aç.
-> 3. Bilgisayarda bir kez: `tailscale serve --bg 8898`
+> 3. Bilgisayarda bir kez: `tailscale serve --bg 8898` — "Serve is not enabled" deyip bir
+>    bağlantı verirse onu aç, **Enable**'a bas; komut kendiliğinden tamamlanır.
 >
 > **Bağlantı Ultron her açıldığında değişir** — eski bağlantı çalışmaz, kimseyle paylaşma.
 > Kapatmak istersen ayarlarda `canli_konus_acik: false`.

@@ -55,13 +55,13 @@ def sure(f, *a):
 
 
 class SohbetMotoru:
-    """Motorun sohbet yolu: KISILIK + cümle → Ollama → temiz cevap."""
+    """Motorun sohbet yolu: KISILIK + sesli kısa cevap kuralı + cümle → Ollama."""
 
     def __init__(self, model):
         self.model = model
 
     def process(self, metin, input_type="text", recent_context=None, allow_llm=False, kanal=""):
-        ham, _ = ollama.ollama_chat(sohbet.mesajlari_kur(metin), ollama_url=URL,
+        ham, _ = ollama.ollama_chat(sohbet.mesajlari_kur(metin, sesli=True), ollama_url=URL,
                                     model=self.model, keep_alive="10m")
         return SimpleNamespace(final_output=sohbet.cevabi_temizle(ham), security_level="SAFE",
                                sohbet_onerisi=None, onay_komutu=None, security_message="")

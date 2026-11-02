@@ -8,6 +8,16 @@ yalnız exe'de 404 verir. Modül olarak her ortamda aynı yoldan gelir.
 
 Sayfa dışarıdan hiçbir şey yüklemez (CSP: default-src 'self').
 
+DİNLEME SENİN ELİNDE (2 Kas, kullanıcı: "sürekli dinleme döngüsünde, ben
+istediğim zaman dinlemeye geçsin")
+  • Varsayılan DOKUN-KONUŞ: küreye dokun → bir cümle dinler → cevap → "hazır"
+    durumunda BEKLER. Hazırken mikrofon açık kalır (her seferinde izin
+    sorulmasın) ama ses İŞLENMEZ ve hiçbir şey gönderilmez.
+  • Dinlerken dokun → vazgeç; konuşurken dokun → sessizliği beklemeden gönder;
+    Ultron konuşurken dokun → sustur ve dinle. 10 sn ses gelmezse hazıra döner.
+  • "Sürekli dinle" seçeneği eski döngü: cevaptan sonra kendiliğinden dinler,
+    sesle söz kesme yalnız bu kipte. Seçim localStorage'da.
+
 SES AKIŞI
   • Mikrofon AudioContext + ScriptProcessor ile okunur; her ~40 ms'lik
     parçanın enerjisi (RMS) ortam gürültüsüyle kıyaslanır (basit VAD).
@@ -42,6 +52,7 @@ SAYFA = r'''<!doctype html>
     border:2px solid rgba(255,26,38,.45); background:radial-gradient(circle at 50% 45%, #3a0a10, #12040a 70%);
     color:var(--yazi); font-size:15px; font-weight:600; cursor:pointer; transition:box-shadow .15s, border-color .15s;
     -webkit-tap-highlight-color:transparent; }
+  #kure[data-durum="hazir"] { border-color:rgba(255,77,88,.75); }
   #kure[data-durum="dinliyor"] { border-color:var(--kirmizi); box-shadow:0 0 0 6px rgba(255,26,38,.12); }
   #kure[data-durum="konusuyor"] { border-color:#fff; box-shadow:0 0 calc(10px + var(--seviye,0) * 60px) rgba(255,77,88,.8); }
   #kure[data-durum="dusunuyor"] { border-color:var(--acik); animation:nabiz 1s ease-in-out infinite; }
@@ -61,6 +72,8 @@ SAYFA = r'''<!doctype html>
     color:var(--yazi); font-size:15px; }
   .alt { display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:14px; color:var(--soluk); }
   label { display:flex; gap:6px; align-items:center; }
+  label[hidden] { display:none; }
+  .secenek { display:flex; flex-direction:column; gap:6px; }
 </style>
 </head>
 <body>
@@ -74,7 +87,10 @@ SAYFA = r'''<!doctype html>
     <button class="kucuk" type="submit">Gönder</button>
   </form>
   <div class="alt">
-    <label><input id="kesme" type="checkbox" checked> Konuşurken sözünü kesebileyim</label>
+    <div class="secenek">
+      <label><input id="surekli" type="checkbox"> Sürekli dinle</label>
+      <label id="kesmeEtiket" hidden><input id="kesme" type="checkbox" checked> Konuşurken sözünü kesebileyim</label>
+    </div>
     <button id="bitir" class="kucuk" type="button" hidden>Bitir</button>
   </div>
 </main>
@@ -86,6 +102,7 @@ const ASGARI_KONUSMA_MS = 350;   // daha kısası öksürük/tık sayılır
 const AZAMI_MS = 28000;          // sunucu sınırı 30 sn
 const ON_TAMPON_MS = 300;
 const BOSTA_KAPAT_MS = 3 * 60 * 1000;
+const DOKUN_BEKLE_MS = 10000;    // dokun-konuş: bu kadar ses gelmezse hazıra dön
 
 const $ = (id) => document.getElementById(id);
 const kure = $("kure"), durumEl = $("durum"), kayit = $("kayit");
@@ -107,18 +124,35 @@ let token = null;
 let ctx = null, akis = null, isleyici = null, oynatici = null;
 let durum = "kapali";
 let onTampon = [], tampon = [];
-let gurultu = 0.008, konusmaMs = 0, sessizMs = 0, toplamMs = 0, sonSesZamani = 0;
+let gurultu = 0.008, konusmaMs = 0, sessizMs = 0, toplamMs = 0, sonSesZamani = 0, dinlemeBas = 0;
 let kilit = null;
+
+// ---- Kip: dokun-konuş (varsayılan) ya da sürekli dinle ----
+let surekli = false;
+try { surekli = localStorage.getItem("ultron_surekli") === "1"; } catch (e) {}
+$("surekli").checked = surekli;
+$("kesmeEtiket").hidden = !surekli;
+$("surekli").addEventListener("change", () => {
+  surekli = $("surekli").checked;
+  try { localStorage.setItem("ultron_surekli", surekli ? "1" : "0"); } catch (e) {}
+  $("kesmeEtiket").hidden = !surekli;
+  if (surekli && durum === "hazir") dinle();
+  else if (!surekli && durum === "dinliyor") hazir();
+  else if (durum !== "kapali") durumYap(durum);          // durum yazısı kipe göre değişsin
+});
 
 function durumYap(d, yazi) {
   durum = d;
   kure.dataset.durum = d;
-  const etiket = { kapali: "Konuşmaya<br>başla", dinliyor: "Dinliyorum", konusuyor: "Seni<br>duyuyorum",
-                   dusunuyor: "Düşünüyorum", cevapliyor: "Konuşuyorum" }[d];
+  const etiket = { kapali: "Konuşmaya<br>başla", hazir: "Konuşmak<br>için dokun", dinliyor: "Dinliyorum",
+                   konusuyor: "Seni<br>duyuyorum", dusunuyor: "Düşünüyorum", cevapliyor: "Konuşuyorum" }[d];
   kure.innerHTML = etiket;
-  durumEl.textContent = yazi || { kapali: "Başlamak için dokun", dinliyor: "Konuş, bitince kendim anlarım",
-    konusuyor: "Dinliyorum…", dusunuyor: "Ultron düşünüyor…",
-    cevapliyor: $("kesme").checked ? "Konuşuyorum — araya girebilirsin" : "Konuşuyorum" }[d];
+  const sesleKes = surekli && $("kesme").checked;
+  durumEl.textContent = yazi || { kapali: "Başlamak için dokun",
+    hazir: "Hazırım — konuşmak için küreye dokun",
+    dinliyor: surekli ? "Konuş, bitince kendim anlarım" : "Dinliyorum — bitince sus ya da küreye dokun",
+    konusuyor: surekli ? "Dinliyorum…" : "Dinliyorum… (bitince dokun)", dusunuyor: "Ultron düşünüyor…",
+    cevapliyor: sesleKes ? "Konuşuyorum — araya girebilirsin" : "Konuşuyorum — susturmak için dokun" }[d];
   $("bitir").hidden = d === "kapali";
 }
 
@@ -167,7 +201,15 @@ async function baslat() {
 
 function dinle() {
   tampon = []; konusmaMs = 0; sessizMs = 0; toplamMs = 0;
+  dinlemeBas = Date.now();
   durumYap("dinliyor");
+}
+
+// Mikrofon açık ama ses İŞLENMEZ, hiçbir şey gönderilmez; dokununca dinler.
+function hazir(yazi) {
+  tampon = []; onTampon = []; konusmaMs = 0; sessizMs = 0; toplamMs = 0;
+  sonSesZamani = Date.now();
+  durumYap("hazir", yazi);
 }
 
 function bitir(neden) {
@@ -180,6 +222,10 @@ function bitir(neden) {
 
 function parcaGeldi(e) {
   if (durum === "kapali" || durum === "dusunuyor") return;
+  if (durum === "hazir") {
+    if (Date.now() - sonSesZamani > BOSTA_KAPAT_MS) bitir("Uzun süredir konuşmadın, mikrofonu kapattım.");
+    return;
+  }
   const x = e.inputBuffer.getChannelData(0);
   let t = 0;
   for (let i = 0; i < x.length; i++) t += x[i] * x[i];
@@ -189,7 +235,7 @@ function parcaGeldi(e) {
 
   // Ultron konuşurken söz kesme eşiği yüksek: hoparlörden kendi sesini duymasın
   const cevapta = durum === "cevapliyor";
-  if (cevapta && !$("kesme").checked) return;
+  if (cevapta && !(surekli && $("kesme").checked)) return;   // dokun-konuşta söz kesme dokunuşla
   const esik = cevapta ? Math.max(gurultu * 6, 0.045) : Math.max(gurultu * 3, 0.012);
   const sesVar = rms > esik;
 
@@ -217,7 +263,9 @@ function parcaGeldi(e) {
   } else {
     konusmaMs = 0;
     if (!cevapta) gurultu = 0.95 * gurultu + 0.05 * rms;     // ortam gürültüsünü öğren
-    if (durum === "dinliyor" && Date.now() - sonSesZamani > BOSTA_KAPAT_MS)
+    if (durum === "dinliyor" && !surekli && Date.now() - dinlemeBas > DOKUN_BEKLE_MS)
+      hazir("Bir şey duymadım — konuşmak için tekrar dokun.");
+    else if (durum === "dinliyor" && Date.now() - sonSesZamani > BOSTA_KAPAT_MS)
       bitir("Uzun süre ses gelmedi, dinlemeyi bıraktım.");
   }
 }
@@ -280,7 +328,11 @@ async function istek(yol, govde, basliklar) {
   devam();
 }
 
-function devam() { if (akis) dinle(); else durumYap("kapali"); }
+function devam() {
+  if (!akis) durumYap("kapali");
+  else if (surekli) dinle();
+  else hazir();
+}
 
 // ---- Çalma ----
 async function cal(b64, sonra_kapat) {
@@ -313,6 +365,9 @@ function sustur() {
 // ---- Düğmeler ----
 kure.addEventListener("click", () => {
   if (durum === "kapali") baslat();
+  else if (durum === "hazir") dinle();
+  else if (durum === "dinliyor") hazir();                 // vazgeç
+  else if (durum === "konusuyor") gonder();               // bitirdim: sessizliği bekleme
   else if (durum === "cevapliyor") { sustur(); dinle(); }
 });
 $("bitir").addEventListener("click", () => bitir());

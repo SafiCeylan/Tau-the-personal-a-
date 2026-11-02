@@ -171,8 +171,19 @@ def zaman_satiri(simdi: Optional[datetime] = None) -> str:
     return f"{_GUNLER[s.weekday()]} {s.day} {_AYLAR[s.month - 1]} {s.year}, saat {s:%H:%M}"
 
 
+# Sesli turda (Canlı Konuş, masaüstü mikrofon) cevap yüksek sesle okunur:
+# uzun cevap hem modeli hem TTS'yi uzatır (2 Kas ölçümü: model ~3 sn + TTS
+# ~2,4 sn). Kullanıcı: "fazla düşünüyor ama sağlıklı düşünüyor". Sistem
+# mesajının SONUNA eklenir — en son okunan kural en çok uyulan kuraldır.
+SESLI_KURAL = (
+    "\nŞU AN SESLİ KONUŞUYORSUNUZ: cevabın yüksek sesle okunacak. En fazla 2 kısa "
+    "cümle kur; liste, madde işareti, başlık ya da kod kullanma. Kullanıcı açıkça "
+    "uzun anlatım isterse bile 4 cümleyi geçme.\n")
+
+
 def sistem_mesaji(hafiza: List[str] = None, profil: List[str] = None,
-                  gecmisten: str = "", simdi: Optional[datetime] = None) -> str:
+                  gecmisten: str = "", simdi: Optional[datetime] = None,
+                  sesli: bool = False) -> str:
     parcalar = [KISILIK, "\nGERÇEK YETENEKLERİN:\n", YETENEKLER,
                 f"\nŞu an: {zaman_satiri(simdi)}.\n"]
     if hafiza:
@@ -184,6 +195,8 @@ def sistem_mesaji(hafiza: List[str] = None, profil: List[str] = None,
                         "\n".join(f"- {s}" for s in profil) + "\n")
     if gecmisten:
         parcalar.append("\n" + gecmisten.strip() + "\n")
+    if sesli:
+        parcalar.append(SESLI_KURAL)
     return "".join(parcalar)
 
 
@@ -221,14 +234,17 @@ def _turlari_cevir(gecmis: List[Dict[str, str]], simdiki: str) -> List[Dict[str,
 def mesajlari_kur(cumle: str, gecmis: List[Dict[str, str]] = None,
                   hafiza: List[str] = None, profil: List[str] = None,
                   gecmisten: str = "", ek_baglam: str = "",
-                  simdi: Optional[datetime] = None) -> List[Dict[str, str]]:
+                  simdi: Optional[datetime] = None,
+                  sesli: bool = False) -> List[Dict[str, str]]:
     """Ollama /api/chat mesaj listesi.
 
     `ek_baglam`: o tura özgü veri (web sonucu, pano, ekran metni) — bugünkü
-    cümlenin ÖNÜNE eklenir, sistem mesajına değil: sonraki turda gerekmez."""
+    cümlenin ÖNÜNE eklenir, sistem mesajına değil: sonraki turda gerekmez.
+    `sesli`: cevap yüksek sesle okunacak → kısa cevap kuralı (SESLI_KURAL)."""
     son = (cumle or "").strip()
     if ek_baglam:
         son = f"{ek_baglam.strip()}\n\nKullanıcı: {son}"
-    return ([{'role': 'system', 'content': sistem_mesaji(hafiza, profil, gecmisten, simdi)}]
+    return ([{'role': 'system',
+              'content': sistem_mesaji(hafiza, profil, gecmisten, simdi, sesli=sesli)}]
             + _turlari_cevir(gecmis, cumle)
             + [{'role': 'user', 'content': son}])

@@ -976,10 +976,13 @@ class PromptGeneratorLayer:
         # 💬 Ollama'ya giden GERÇEK sohbet (sistem kişiliği + ayrı turlar).
         # Aşağıdaki tek parça prompt yalnız diğer sağlayıcılar için kalır.
         from features import sohbet
+        # Sesli turda cevap okunur → kısa. Telegram sesli mesajı HARİÇ: orada
+        # cevap yazılı da gider (kanal orada chat_id'dir, 'desktop'/'canli' değil).
+        sesli = ctx.input_type == 'voice' and ctx.kanal in ('desktop', 'canli')
         ctx.sohbet_mesajlari = sohbet.mesajlari_kur(
             ctx.normalized_input or ctx.raw_input, ctx.recent_context,
             hafiza=ctx.user_memories, profil=ctx.ogrenme_profili,
-            gecmisten=ctx.ogrenme_blogu, ek_baglam=web_context_str)
+            gecmisten=ctx.ogrenme_blogu, ek_baglam=web_context_str, sesli=sesli)
 
         ctx.enriched_prompt = (
             f"[ULTRON SİSTEM]\n"

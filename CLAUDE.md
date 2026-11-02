@@ -338,7 +338,29 @@ Git izlemesinde OLMAYAN dosyalar: `config.json`, `user_data.json`, `app_cache.js
 
 ---
 
-## 📊 Durum (son güncelleme: 2 Kas 2026 — sohbet modu + izinli inisiyatif + Canlı Konuş + Faz D güvenlik; exe derlendi)
+## 📊 Durum (son güncelleme: 2 Kas 2026 — Canlı Konuş dokun-konuş + sesli kısa cevap; exe DERLENMEDİ)
+
+### 👆 2 Kas (6) — Canlı Konuş telefonda denendi: dokun-konuş + sesli kısa cevap
+Kullanıcı iPhone'da denedi (Tailscale kuruldu): "güzel çalışıyor ama sürekli dinleme anlama
+döngüsünde, ben istediğim zaman dinlemeye geçsin; fazla düşünüyor ama sağlıklı düşünüyor".
+* Sayfa (`canli_konus_sayfa.py`): varsayılan **dokun-konuş**. Yeni durum `hazir`: mikrofon açık
+  (izin bir kez) ama ses İŞLENMEZ, hiçbir şey gönderilmez. Küre: hazır→dinle, dinlerken→vazgeç,
+  konuşurken→sessizliği beklemeden gönder, Ultron konuşurken→sustur ve dinle. 10 sn ses yoksa
+  hazıra döner, hazırda 3 dk sonra mikrofon kapanır. "Sürekli dinle" kutusu eski döngü
+  (sesle söz kesme yalnız orada), seçim localStorage `ultron_surekli`. Tarayıcıda sahte
+  mikrofonla (osilatör) doğrulandı: tam tur, hazırda 1,5 sn ses → 0 istek, konuşurken dokunma
+  → 36 ms'de gönderim, 10 sn → hazır, sürekli kipte cevaptan sonra kendiliğinden dinler.
+* `sohbet.SESLI_KURAL` (sistem mesajının SONUNA): sesli turda en fazla 2 kısa cümle, liste
+  yok. Yalnız `input_type='voice'` ve kanal `desktop`/`canli` — Telegram sesli mesajında cevap
+  yazılı da gittiği için YOK (kanal orada chat_id).
+* **Ölçüm** (4 sohbet cümlesi): kullanıcının ayarı **qwen2.5:7b** çıktı (seçilen 4b değil!) →
+  model 9,9 sn / 27 kelime, Türkçe yine bozuk ("yinelemeninizi bulabilirsiniz"). 7b + kısa
+  kural 7,4 sn / 22 kelime. **qwen3:4b-instruct + kısa kural 3,3 sn / 19 kelime.** Asıl kazanç
+  model: kullanıcıya Çekirdek Ayarları'ndan 4b'ye geçmesi söylendi (config.json'a dokunulmaz).
+* edge-tts süresi DEĞİŞKEN: tek kısa cümle 1,8–4 sn; art arda 12 sentezde 20–25 sn'lik
+  sapmalar görüldü (Microsoft tarafı; DNS 0,07 sn, TCP 0,11 sn — Tailscale/MagicDNS DEĞİL).
+  Algılanan gecikmeyi azaltmanın sıradaki yolu: metni önce gönder, sesi ayrı istekle getir.
+* ⚠️ Telefonda yeni sürüm denenmedi (exe yeniden derlenince).
 
 ### 🔐 2 Kas (5) — Faz D: plan adımında niyet geçmiyordu + TV sesinin kaynağı bulundu
 * `core/plan_executor._adim_guvenlik` `arac.intent` okuyordu, alan `intentler` → intent hep
@@ -740,6 +762,7 @@ istenmeyen bir yan etkidir.
 
 | Tarih | Yapılan | Sonuç |
 |-------|---------|-------|
+| 2 Kas (6) | **👆 CANLI KONUŞ DOKUN-KONUŞ + SESLİ KISA CEVAP.** Kullanıcı iPhone'da denedi: çalışıyor ama sürekli dinleme döngüsü istemiyor, cevap gecikmesi uzun. Sayfa varsayılanı dokun-konuş (`hazir` durumu: mikrofon açık, ses işlenmez), "Sürekli dinle" seçenek. Sesli turda `SESLI_KURAL` (≤2 cümle; Telegram hariç). Ölçüm: kullanıcının modeli qwen2.5:7b → 9,9 sn; qwen3:4b-instruct + kısa kural → 3,3 sn | ✅ **1048 test yeşil** (önce 1046) · tarayıcıda sahte mikrofonla doğrulandı · exe DERLENMEDİ |
 | 2 Kas (5) | **🔐 FAZ D.** (1) `plan_executor._adim_guvenlik` `arac.intent` okuyordu (alan `intentler`) → niyete bağlı güvenlik kuralları plan adımında ölüydü; çok adımlı komutta `klavye_tusu` Alt+F4 onaysız basılıyordu, medya adımı gereksiz onay istiyordu. (2) TV sesinin kaynağı doğrulandı: odak ekranında boş kutuda Enter → örtük gönderim → mikrofon düğmesine tıklama. `app.js` boş Enter'ı yutar. İkisi de önce kırılan testle kilitli | ✅ **1046 test yeşil** (önce 1040) · tarayıcıda gerçek Enter ile doğrulandı · exe derlendi |
 | 2 Kas (4) | **🎙️ CANLI KONUŞ (Faz C).** Telefonda Ultron'la sesli konuşma: `features/canli_konus.py` (yalnız 127.0.0.1, `tailscale serve` taşır, bellekte token, Origin/içerik/boyut/tek-cümle kapıları) + mobil sayfa (ses algılama, sözünü kesme, yazı kutusu). Telegram `/canli` + menü düğmesi. Onay ve teklif sesle, `ses_kapisi` geçerli. edge-tts 7.2.8 → 403 (masaüstünde gTTS yedeği yüzünden görünmüyordu) → 7.3.1 + Canlı Konuş/Telegram sesli yanıta gTTS yedeği. `scripts/canli_gecikme.py`: STT 0,8 · model 3,0 · TTS 2,4 sn, uçtan uca ort 7,5 sn | ✅ **1040 test yeşil** (önce 1006) · tarayıcıda sahte motorla doğrulandı · ⚠️ gerçek telefonda denenmedi, exe yok |
 | 2 Kas (3) | **💡 İZİNLİ İNİSİYATİF + SOHBET MODU.** Faz A: gerçek çok turlu sohbet (`features/sohbet.py`, `/api/chat`, emoji/kalıp soru kodla temizlenir, sınav 7/20 → 17–18/20; commit `50f8702`). Faz B: `features/inisiyatif.py` — takvim/mola/gece/alışkanlık teklifleri, günde ≤8, 30 dk aralık, 23–08 sessiz, ret geri gelmez, masada değilse Telegram düğmesi; sohbetten `[ÖNERİ: …]` etiketi sıkı filtreyle (görünür soru + ayrıştırılabilir + saat uyumu). Evet demeden hiçbir şey yürümez | ✅ **1006 test yeşil** (önce 962) · sınav 15–16/20 · ⚠️ canlı denenmedi, exe yok |
