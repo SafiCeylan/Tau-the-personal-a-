@@ -51,6 +51,7 @@ Telegram sohbetinizin altında açılan **Hızlı Buton Takımı** veya Telegram
 ❌ Alt+F4             /alt_f4       ← Aktif pencereyi kapatır (Alt+F4)
 ☀️ Sabah Brifingi     /brifing      ← Günlük hava, döviz ve hatırlatma brifingi verir
 📊 Sistem Durumu                     ← CPU, RAM, Disk kullanımını raporlar
+🎙️ Canlı Konuş       /canli        ← Telefonda Ultron'la SESLİ KONUŞMA sayfasını açar (bkz. 🎙️ SES)
 ⭐ Özel Kısayollarım  /ozel         ← Kendi eklediğin dinamik kısayol butonları menüsü
 🎛️ Menüyü Kapat                      ← Hızlı buton takımını gizler (tekrar açmak için /menu)
 ```
@@ -410,6 +411,25 @@ sus                                       ← konuşmayı anında keser
 >
 > **İnternet yoksa** sesli komut yine çalışır (çevrimdışı tanıma), ama daha az
 > isabetlidir; ULTRON ne duyduğunu "📴 çevrimdışı tanındı: …" diye yazar.
+
+### 📞 Telefonda canlı konuşma (Canlı Konuş)
+Telegram'da **🎙️ Canlı Konuş** düğmesine bas (ya da `/canli` yaz) → gelen düğmeye dokun →
+açılan sayfada **Konuşmaya başla** → mikrofona izin ver. Konuş, susunca (~1 sn) cümle gider,
+Ultron sesiyle cevap verir ve yeniden dinler. Sesli komutlar da çalışır; riskli olanlar
+"evet" demeni bekler. Ultron konuşurken araya girersen susar ("Konuşurken sözünü
+kesebileyim" kutusu). Bitirmek için **Bitir**'e bas ya da "tamam / kapat / sohbeti bitir" de;
+3 dakika konuşmazsan sayfa kendiliğinden durur. Sesli konuşamadığın yerde alttaki
+"Ya da yaz…" kutusu var.
+```
+/canli                                    ← bağlantı düğmesini gönderir
+```
+> **Bir kerelik kurulum (Tailscale — telefon her yerden, yalnız SENİN cihazların):**
+> 1. Bilgisayara ve telefona Tailscale kur, ikisinde de aynı hesapla giriş yap.
+> 2. Tailscale yönetim paneli → DNS → **MagicDNS** ve **HTTPS Certificates**'ı aç.
+> 3. Bilgisayarda bir kez: `tailscale serve --bg 8898`
+>
+> **Bağlantı Ultron her açıldığında değişir** — eski bağlantı çalışmaz, kimseyle paylaşma.
+> Kapatmak istersen ayarlarda `canli_konus_acik: false`.
 
 ## 🎛️ MODLAR
 ```

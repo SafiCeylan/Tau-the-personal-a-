@@ -485,6 +485,15 @@ class TelegramWorkerThread(QThread):
             )
             return
 
+        # 🎙️ Canlı Konuş: telefonda gerçek zamanlı sesli konuşma sayfası
+        if cmd_lower.replace('️', '').lstrip('🎙 ') in ('/canli', '/canlı', 'canlı konuş',
+                                                              'canli konus'):
+            from features import canli_konus
+            metin, url = canli_konus.baglanti_iste()
+            tg.send_message(token, chat_id, metin,
+                            reply_markup=tg.canli_konus_dugmesi(url) if url else None)
+            return
+
         # 👁️ Ekranı Oku & Seç Menüsü (OCR)
         if cmd_lower in ('/ekran', '👁️ ekranı oku & seç', '👁️ ekrani oku & sec'):
             tg.send_message(
@@ -1248,6 +1257,10 @@ class AssistantController:
 
 
 class TauMainWindow(QMainWindow):
+    # 🎙️ Canlı Konuş (telefon) turu → masaüstü sohbetine. Sunucu kendi
+    # thread'inde çalışır; sinyal ana thread'e kuyruklu gelir.
+    canli_etkinlik = pyqtSignal(str, str)
+
     def __init__(self, cursor, conn, db_manager, config):
         super().__init__()
         self.setWindowTitle("ULTRON NEURAL AI CORE")
@@ -1318,6 +1331,12 @@ class TauMainWindow(QMainWindow):
         self.reminder_timer.timeout.connect(self._autonomous_tick)
         self.reminder_timer.start(30_000)
         QTimer.singleShot(3_000, self._autonomous_tick)
+
+        # 🎙️ Canlı Konuş: sunucu burada AÇILMAZ, ilk Telegram /canli isteğinde açılır
+        from features import canli_konus
+        self.canli_etkinlik.connect(self._on_canli_activity)
+        canli_konus.hazirla(self.controller.engine, lambda: self.controller.config,
+                            self.canli_etkinlik.emit)
 
         # 📱 Telegram köprüsü (token yapılandırılmışsa)
         self.telegram_worker = None
@@ -2433,6 +2452,12 @@ class TauMainWindow(QMainWindow):
         self._post_assistant(reply, user_prompt=f"[Telegram] {user_text}", speak=False)
         self.refresh_all_data()
 
+    def _on_canli_activity(self, user_text: str, reply: str):
+        """Telefondaki canlı konuşmayı masaüstü sohbetine yansıtır (seslendirmez)."""
+        now_str = datetime.now().strftime("%H:%M")
+        self.chat_view.add_message("user", f"🎙️ [Canlı] {user_text}", now_str)
+        self._post_assistant(reply, user_prompt=f"[Canlı] {user_text}", speak=False)
+
     def _telegram_foto_gonder(self, foto_yolu: str, caption: str = "🖥️ ULTRON — PC ekranı"):
         """Fotoğrafı telefona iter (yapılandırılmışsa, arka planda)."""
         token = (self.controller.config.get('telegram_token') or '').strip()
@@ -2530,6 +2555,8 @@ class TauMainWindow(QMainWindow):
         if self.wake_worker is not None:
             self.wake_worker.stop()
         self._stop_webhook_api()
+        from features import canli_konus
+        canli_konus.durdur()
         konusmayi_durdur()
         # Model Ultron açıkken hazır tutuldu — ekran kartını geri ver (≤1,5 sn)
         from features.ollama import modeli_birak

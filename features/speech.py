@@ -398,12 +398,16 @@ def sesli_yanit_dosyasi_uret(text: str):
                                        rate="+4%", pitch="-8Hz").save(mp3)
         asyncio.run(_gen())
     except Exception as e:
-        print(f"[Ultron TTS] Sesli yanıt üretilemedi: {e}")
-        try:
-            os.remove(mp3)
-        except Exception:
-            pass
-        return None
+        print(f"[Ultron TTS] Edge başarısız ({e}) — gTTS'e düşülüyor")
+        yedek = _gtts_mp3(t)
+        if not yedek:
+            try:
+                os.remove(mp3)
+            except Exception:
+                pass
+            return None
+        with open(mp3, 'wb') as f:
+            f.write(yedek)
 
     ogg = kok + '.ogg'
     try:
@@ -418,6 +422,48 @@ def sesli_yanit_dosyasi_uret(text: str):
     except Exception:
         pass
     return ogg
+
+
+def mp3_uret(text: str):
+    """Cevabı BELLEKTE mp3'e çevirir (Canlı Konuş sayfası). Dosya yazılmaz.
+
+    mp3 seçildi çünkü telefon tarayıcılarının hepsi çözebiliyor (iOS Safari
+    OGG/Opus'u eski sürümlerde çalmıyor). Ses ve hız masaüstüyle aynı (Ahmet).
+    Üretilemezse None — sayfa yine metni gösterir."""
+    t = tts_metin_temizle(text, max_cumle=4, max_len=500)
+    if not t:
+        return None
+    try:
+        import asyncio
+        import edge_tts
+
+        async def _gen():
+            parca = bytearray()
+            com = edge_tts.Communicate(t, voice="tr-TR-AhmetNeural", rate="+4%", pitch="-8Hz")
+            async for p in com.stream():
+                if p.get("type") == "audio":
+                    parca.extend(p["data"])
+            return bytes(parca)
+
+        ses = asyncio.run(_gen())
+        if ses:
+            return ses
+    except Exception as e:
+        print(f"[Ultron TTS] Edge başarısız ({e}) — gTTS'e düşülüyor")
+    return _gtts_mp3(t)
+
+
+def _gtts_mp3(t: str):
+    """Yedek: Google TTS ile bellekte mp3. Üretilemezse None."""
+    try:
+        import io
+        from gtts import gTTS
+        tampon = io.BytesIO()
+        gTTS(text=t, lang='tr', slow=False).write_to_fp(tampon)
+        return tampon.getvalue() or None
+    except Exception as e:
+        print(f"[Ultron TTS] Canlı Konuş sesi üretilemedi: {e}")
+        return None
 
 
 def dinle_ve_yaziya_cevir(device_index=None):

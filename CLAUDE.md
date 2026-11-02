@@ -107,12 +107,16 @@ features/
   proactive_events.py        🔔 Yaklaşan takvim etkinliği + mola uyarısı. `_autonomous_tick`'ten
                              çağrılır; mola sayacı GERÇEK hareketsizliğe bakar (GetLastInputInfo)
   webhook_api.py             🌐 Yerel HTTP API (iOS Kısayollar / Tasker / Home Assistant)
+  canli_konus.py             🎙️ CANLI KONUŞ: telefona sesli konuşma sayfası sunan HTTP sunucusu.
+                             YALNIZ 127.0.0.1 (`tailscale serve` taşır), token bellekte.
+                             `CanliOturum` çok turlu; onay/teklif sesle. Sayfa: `canli_konus_sayfa.py`
   actions/whatsapp_control.py  whatsapp://send + UIA "Gönder" + odak korumalı Enter + doğrulama
   email_control.py           Gmail SMTP + email_kisiler rehberi
   telegram_bridge.py         Saf requests long-polling (kütüphanesiz), whitelist, inline onay
   speech.py                  TTS (edge-tts tr-TR-AhmetNeural varsayılan) + STT (Google, internet
                              yoksa Vosk) + wake word kararı (`uyandirma_sonucu_mu`) +
-                             Telegram sesli not üretimi (`sesli_yanit_dosyasi_uret`)
+                             Telegram sesli not üretimi (`sesli_yanit_dosyasi_uret`) +
+                             Canlı Konuş mp3'ü bellekte (`mp3_uret`); edge düşerse gTTS
   mic_devices.py             🎙️ Mikrofon seçimi: hoparlör kaydı (Stereo Karışımı) ASLA mikrofon
                              sayılmaz, aygıt ADIYLA saklanıp o anki numaraya çözülür
   duplex.py                  🎙️ CANLI SESLİ SOHBET OTURUMU — durum makinesi (saf mantık):
@@ -145,6 +149,8 @@ database/schema.sql          bilgiler · kategoriler · sohbet_gecmisi · ogrenm
 archive/                     Ölü modüller ve eski web-view arayüzler (kullanılmıyor)
 scripts/ses_testi.py         🎙️ MİKROFONSUZ ses ölçümü: edge-tts (2 ses × 3 hız) → wake word +
                              Google/Vosk STT → niyet. Ağ ister, ~5 dk. Ses kodu değişince çalıştır.
+scripts/canli_gecikme.py     ⏱️ Canlı konuşma gecikmesi: edge-tts cümle → STT / model / TTS ayrı
+                             + /api/konus uçtan uca. config.json okumaz (model argüman).
 tests/ses_ornekleri/         Çevrimdışı Vosk testlerinin WAV kayıtları (`--ornek-kaydet` üretir)
 tests/test_olu_referans.py   AST ile sınıfta TANIMSIZ `self._x` çağrılarını yakalar (Qt yutar!)
 ```
@@ -194,6 +200,8 @@ tests/test_olu_referans.py   AST ile sınıfta TANIMSIZ `self._x` çağrıların
 `mic_device_name` (esas) / `mic_device_index` (yedek) · `telegram_voice_reply` (varsayılan açık) ·
 `llm_intent_enabled` · `reminder_lead_minutes` ·
 `webhook_enabled` / `webhook_port` / `webhook_token` ·
+`canli_konus_acik` (vars. açık) / `canli_konus_port` (8898) / `canli_konus_adres` (boşsa
+Tailscale'den okunur) · `inisiyatif_acik` (vars. açık) ·
 `ajan_modu` (kapali|yerel|hibrit, vars. **kapali**) · `ajan_max_adim` (5) ·
 `claude_api_key` (boşsa `ANTHROPIC_API_KEY`) · `claude_model` (vars. `claude-opus-5-5`) ·
 `claude_effort` (vars. `low` — gecikme) · `ajan_num_ctx` (8192) · `ajan_zaman_asimi` (90 sn)
@@ -304,6 +312,7 @@ Git izlemesinde OLMAYAN dosyalar: `config.json`, `user_data.json`, `app_cache.js
 | **`CURRENT_TIMESTAMP` UTC'dir** | SQLite varsayılanı UTC yazar; uygulamanın geri kalanı yerel saat. İki ölçülen sonuç: **(1)** `sohbet_gecmisi` öğrenme arşivine 3 saat kayık girdi (saat alışkanlığı yanlış dilime düştü); **(2)** gece 00:00–03:00 arası girilen harcama DÜNÜN özetine düştü (`finance_tracker._donem_kosulu`, test o saatte koşunca yakalandı). Sorguda `date(tarih,'localtime')`, Python'da `_utc_yerele` kullan. |
 | **Göç kaynağı canlıyken göç DURMALI** | `gecmisi_iceri_al` tek seferlik göç sanılıyordu ama arayüz `sohbet_gecmisi`ne yazmaya DEVAM ediyor → her açılışta canlı turlar arşive İKİNCİ kez girdi (1264 geçmiş satırın 635'i ikizdi; alışkanlık/öneri sayıları iki katıydı). Artık canlı kaydın başladığı andan sonraki satırlar alınmıyor; eski ikizler yedek alınıp bir kez temizleniyor (`gecmis_duzeltme_v1`). |
 | **Telegram'da yazılı onay** | Onay beklerken gelen HER mesaj onayı iptal edip yeni komut sayılıyordu: "Evet bilgisayarı kapat" yazan kullanıcı yeniden kart gördü, komut hiç çalışmadı. `telegram_bridge.yazili_onay_coz` SIKI: tek başına onay kelimesi ya da onay + bekleyen komutun AYNISI. "evet ama önce müziği aç" onay DEĞİLDİR. |
+| **edge-tts sessizce eskir (403)** | 2 Kas: 7.2.8 Microsoft'tan `403 Invalid response status` aldı. Masaüstü `seslendir` gTTS'e düştüğü için kimse fark etmedi (ses yalnız "farklı" geldi); Canlı Konuş ve Telegram sesli yanıtı yedeksizdi → telefonda ses HİÇ çalmadı. 7.3.1'e yükseltildi (requirements `>=7.3.1`), iki yola da gTTS yedeği (`tests/test_tts_yedek.py`). Ses kadın/robot gibi gelirse ÖNCE `pip show edge-tts` ile PyPI'daki son sürümü karşılaştır. |
 | **Mikrofondan gelen her cümle komut değildir** | 24 Eyl–3 Eki: TV diyalogları STT'den komut olarak geldi (dinlemeyi neyin açtığı kesinleşmedi — wake ve canlı sohbet kapalıydı; şüpheli: odak ekranında kutu boşken Enter mikrofon butonunu "tıklıyor"). Planner 18 plan üretti, ekrana tıklama/harcama/ses niyetleri tetiklendi. `features/ses_kapisi.py`: sesle gelen, "Ultron" diye başlamayan, **15 kelimeden uzun** cümle hiçbir araç/plan çalıştırmaz (eşik ölçüldü: gerçek komutların en uzunu 13 kelime, ortam cümlelerinin 38/48'i >15). Canlı sohbet kapalıyken hiç işlenmez. **Kapı yalnız sese uygulanır** — yazılan cümle kullanıcınındır. |
 | **Ajan riskli aracı ASLA kendisi çalıştırmaz** | `RISK_ONAY` araçları ve SecurityAnalyzer'ın CONFIRM verdiği her çağrı → ajan DURUR, kartı motora verir, onaylanınca `ctx.onay_komutu` (ajanın kanonik cümlesi) çalışır. Onaydan SONRAKİ adımlar yürütülmez: model onay sonucunu bilmeden devam ederse "gönderdim" der. Güvenlik ölçülemezse (istisna) iş YAPILMAZ, sorulur. |
 | **Buluta ekran/pano/dosya içeriği gitmez** | Hibrit modda `BULUTA_KAPALI` araçları (ekrani_oku, pano_isle, dosya_oku, ekranda_sec/tikla, ekran_takip) Claude'a HİÇ verilmez — OCR içeriğinin Gemini'ye gitmemesi kuralının ajan karşılığı. Kullanıcı bunları isterse komut zaten regex yolunda yerelde karşılanır. |
@@ -328,7 +337,42 @@ Git izlemesinde OLMAYAN dosyalar: `config.json`, `user_data.json`, `app_cache.js
 
 ---
 
-## 📊 Durum (son güncelleme: 2 Kas 2026 — sohbet modu + izinli inisiyatif; exe DERLENMEDİ)
+## 📊 Durum (son güncelleme: 2 Kas 2026 — sohbet modu + izinli inisiyatif + Canlı Konuş; exe DERLENMEDİ)
+
+### 🎙️ 2 Kas (4) — Canlı Konuş: telefonda Ultron'la sesli konuşma (Tailscale)
+Kullanıcı: "telefonda canlı konuşma", "yerel kalsın", "her yerden (Tailscale)". Telegram bot
+API sesli arama yapamaz → Ultron telefona bir web sayfası sunar.
+* `features/canli_konus.py`: `ThreadingHTTPServer` **yalnız 127.0.0.1**; telefona
+  `tailscale serve --bg 8898` taşır (HTTPS'i Tailscale verir — telefon tarayıcısı mikrofonu
+  yalnız HTTPS'e açar). Kapılar: token (bellekte, dosyaya YAZILMAZ, her açılışta değişir;
+  adresin `#t=` parçasıyla gider, `X-Ultron-Token` başlığıyla döner, `hmac.compare_digest`),
+  Origin/Host, içerik türü (octet-stream / json), ≤30 sn ses, aynı anda tek cümle (429).
+  Uçlar: `GET /` (CSP'li sayfa), `GET /api/durum`, `POST /api/konus` (16 kHz PCM →
+  `pcm_yaziya_cevir`), `POST /api/yaz`. Cevap `{duydum, cevap, not, kapat, ses(mp3 b64)}`.
+* `CanliOturum.isle`: önce bekleyen güvenlik onayı (`yazili_onay_coz`, masaüstüyle aynı sıkı
+  kural), sonra bekleyen inisiyatif teklifi ("tamam" hem evet hem kapatma sözü — teklif
+  önce), sonra `kapatma_istegi_mi`, sonra motor (`input_type='voice'`, kanal `canli`, çok
+  turlu; `ses_kapisi` TV koruması aynen geçerli). Masaüstü sohbetine "🎙️ [Canlı] …" düşer.
+* Sayfa (`canli_konus_sayfa.py`): RMS ses algılama, 300 ms ön tampon, 0,9 sn sessizlik
+  cümleyi bitirir, AudioContext ile çalma, sözünü kesme (yüksek eşik, 300 ms sürekli),
+  "Ya da yaz…" kutusu, 3 dk boşta kapanır, wakeLock. Token `localStorage`'a alınıp adres
+  çubuğundan silinir.
+* Telegram: `/canli` komutu + ana menüde "🎙️ Canlı Konuş" → `baglanti_iste()` sunucuyu
+  tembel başlatır, Tailscale adresini `tailscale status --json` → `Self.DNSName`'den okur
+  (Tailscale ayarına DOKUNMAZ), yoksa kurulum adımlarını yazar. Ayarlar: `canli_konus_acik`,
+  `canli_konus_port`, `canli_konus_adres`.
+* **edge-tts 403** bulundu ve düzeltildi (bkz. tuzaklar): 7.2.8 → 7.3.1 + gTTS yedeği.
+* **Ölçüm** (`scripts/canli_gecikme.py qwen3:4b-instruct 2`, 3 cümle × 2): STT 0,76 sn
+  (6/6 birebir) · model 2,95 sn · TTS 2,44 sn · `/api/konus` uçtan uca ort 7,5 sn
+  (5,4–10,3); telefonda + 0,9 sn sessizlik + ağ. TTS'yi cümlelere bölüp PARALEL sentezlemek
+  denendi: 1,98 → 1,90 sn, değmez — edge-tts'in bağlantı maliyeti ~1,4 sn (tek kısa cümle
+  1,5 sn). Gerçek kazanç ancak model akışı + ilk cümleyi erken seslendirmekle gelir (yapılmadı).
+* Tarayıcıda doğrulandı (sahte motor): sayfa açılıyor, token adres çubuğundan siliniyor,
+  yazılı tur çalışıyor, mp3 `decodeAudioData` ile çözülüyor (5,6 sn), yanlış token 401.
+  Testler `tests/test_canli_konus.py` (27), `tests/test_tts_yedek.py` (7).
+* ⚠️ GERÇEK TELEFONDA DENENMEDİ: mikrofon, HTTPS üzerinden Tailscale, sözünü kesme. Sıradaki:
+  Faz D (`plan_executor._adim_guvenlik` `intent` okuyor ama `Arac` `intentler` taşıyor; TV
+  sesi dinlemeyi neyin açtığı sorusu), sonra exe.
 
 ### 💡 2 Kas (3) — İzinli inisiyatif: Ultron bir iş TEKLİF eder, "evet" demeden yapmaz
 Kullanıcı: "kendi başına bir şeyler yapmak isteyebilsin ama benden izin alması
@@ -679,6 +723,7 @@ istenmeyen bir yan etkidir.
 
 | Tarih | Yapılan | Sonuç |
 |-------|---------|-------|
+| 2 Kas (4) | **🎙️ CANLI KONUŞ (Faz C).** Telefonda Ultron'la sesli konuşma: `features/canli_konus.py` (yalnız 127.0.0.1, `tailscale serve` taşır, bellekte token, Origin/içerik/boyut/tek-cümle kapıları) + mobil sayfa (ses algılama, sözünü kesme, yazı kutusu). Telegram `/canli` + menü düğmesi. Onay ve teklif sesle, `ses_kapisi` geçerli. edge-tts 7.2.8 → 403 (masaüstünde gTTS yedeği yüzünden görünmüyordu) → 7.3.1 + Canlı Konuş/Telegram sesli yanıta gTTS yedeği. `scripts/canli_gecikme.py`: STT 0,8 · model 3,0 · TTS 2,4 sn, uçtan uca ort 7,5 sn | ✅ **1040 test yeşil** (önce 1006) · tarayıcıda sahte motorla doğrulandı · ⚠️ gerçek telefonda denenmedi, exe yok |
 | 2 Kas (3) | **💡 İZİNLİ İNİSİYATİF + SOHBET MODU.** Faz A: gerçek çok turlu sohbet (`features/sohbet.py`, `/api/chat`, emoji/kalıp soru kodla temizlenir, sınav 7/20 → 17–18/20; commit `50f8702`). Faz B: `features/inisiyatif.py` — takvim/mola/gece/alışkanlık teklifleri, günde ≤8, 30 dk aralık, 23–08 sessiz, ret geri gelmez, masada değilse Telegram düğmesi; sohbetten `[ÖNERİ: …]` etiketi sıkı filtreyle (görünür soru + ayrıştırılabilir + saat uyumu). Evet demeden hiçbir şey yürümez | ✅ **1006 test yeşil** (önce 962) · sınav 15–16/20 · ⚠️ canlı denenmedi, exe yok |
 | 2 Kas | **⚡ OLLAMA HAZIR TUTMA + DAYANIKLILIK.** Faz 0+1 commit `858a25e` + push; exe derlemesi iptal. Arşiv + ölçüm: yavaşlık soğuk başlangıç (26,8 sn → sıcak 1 sn), kararsızlık Ollama hataları + eski exe'deki onay hatası. Hazır tutma (-1, açılışta ısıt, çıkışta bırak), otomatik `ollama serve`, tek yeniden deneme (zaman aşımı hariç), anlaşılır hata metni, niyet önbelleği hatayı tutmuyor, Telegram "yazıyor…" | ✅ **942 test yeşil** (önce 916) · canlı: ilk soru 3,1 sn · ⚠️ exe derlenmedi, commit yok |
 | 21 Eyl | **🎙️ CANLI SESLİ SOHBET + ⚡ GECİKME.** Kullanıcı "canlı sesli sohbeti komple elden geçir, bir de çok yavaş cevap veriyor" dedi. **(1)** Oturum kuralları `features/duplex.py`'ye taşındı (durum makinesi): "müziği durdur" artık sohbeti kapatmıyor, 2 sessizlik/2 hata/10 dk tavanı, kapanış özeti, tek gerçek kaynak. `tests/test_duplex.py` (36 test) + arayüz bağlantı testleri yeniden yazıldı. **(2)** Yavaşlık ÖLÇÜLDÜ: `ollama ps` 7b'nin %55'inin işlemcide çalıştığını gösterdi (4 GB VRAM'e sığmıyor) → 10 token/sn; 3b %100 GPU, 74 token/sn. Katman ölçümü: sohbet turunda niyet katmanı 2,1 sn (LLM çağrısı), uygulama açmadaki 1,2 sn ise ölçüm yan etkisi (pencere bekleme tavanı). Kod tarafında `keep_alive` 30 dk, niyet önbelleği, düşünen modellere `think:false`; token tavanı/JSON zorlamasının hız kazandırmadığı dürüstçe not edildi. Kullanıcı `qwen3:4b`'yi seçti, indirme ağ hatasıyla takıldı, kendisi indirecek | ✅ **838 test yeşil** (önce 797) · ⚠️ canlıda denenmedi, model değişimi bekliyor |

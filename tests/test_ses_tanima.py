@@ -128,7 +128,8 @@ class SesliYanitDosyasiTest(unittest.TestCase):
         self.assertIsNone(speech.sesli_yanit_dosyasi_uret(''))
         self.assertIsNone(speech.sesli_yanit_dosyasi_uret('🎙️ **  **'))
 
-    def test_edge_tts_ulasilamazsa_none(self):
+    def test_edge_tts_ve_gtts_ulasilamazsa_none(self):
+        """edge düşerse gTTS'e düşülür (bkz. test_tts_yedek); ikisi de yoksa None."""
         class _Bozuk:
             def __init__(self, *a, **k):
                 pass
@@ -136,7 +137,8 @@ class SesliYanitDosyasiTest(unittest.TestCase):
             async def save(self, yol):
                 raise ConnectionError('edge-tts yok')
 
-        with patch('edge_tts.Communicate', _Bozuk):
+        with patch('edge_tts.Communicate', _Bozuk), \
+                patch.object(speech, '_gtts_mp3', return_value=None):
             self.assertIsNone(speech.sesli_yanit_dosyasi_uret('Hava 20 derece.'))
 
 

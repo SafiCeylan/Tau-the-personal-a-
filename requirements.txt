@@ -26,7 +26,7 @@ pygame>=2.1.0
 SpeechRecognition>=3.10.0
 PyAudio>=0.2.13
 pyttsx3>=2.90
-edge-tts>=7.0.0
+edge-tts>=7.3.1
 
 # "Hey Ultron" wake word (lokal tanıma — models/vosk-tr klasörüne Türkçe model gerekir)
 vosk>=0.3.45

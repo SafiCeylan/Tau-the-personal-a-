@@ -34,5 +34,8 @@
   "reminder_lead_minutes": 10,
   "webhook_enabled": false,
   "webhook_port": 8899,
-  "webhook_token": ""
+  "webhook_token": "",
+  "canli_konus_acik": true,
+  "canli_konus_port": 8898,
+  "canli_konus_adres": ""
 }

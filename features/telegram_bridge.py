@@ -96,6 +96,12 @@ def onay_butonlari() -> dict:
     ]]}
 
 
+def canli_konus_dugmesi(url: str) -> dict:
+    """/canli cevabı: sayfayı telefonun tarayıcısında açan düğme. Adres
+    token'ı `#` parçasında taşır (features/canli_konus.py)."""
+    return {'inline_keyboard': [[{'text': '🎙️ Canlı Konuş\'u aç', 'url': url}]]}
+
+
 def teklif_butonlari(kisa: str) -> dict:
     """İnisiyatif teklifi (features/inisiyatif.py): Evet / Hayır / Şimdi değil.
     `kisa` teklifin kimliğidir — eski bir mesajdaki düğme yeni teklifi onaylamaz."""
@@ -147,7 +153,8 @@ def ana_menu_klavyesi() -> dict:
             [{"text": "✍️ Yazı & Düzenleme"}, {"text": "🌐 Tarayıcı & Sekme"}],
             [{"text": "🎵 Medya & Ses"}, {"text": "💻 Sistem & Güç"}],
             [{"text": "📊 Bilgi & Brifing"}, {"text": "⭐ Özel Kısayollarım"}],
-            [{"text": "📸 Ekran Görüntüsü Al"}, {"text": "🎛️ Menüyü Kapat"}]
+            [{"text": "📸 Ekran Görüntüsü Al"}, {"text": "🎙️ Canlı Konuş"}],
+            [{"text": "🎛️ Menüyü Kapat"}]
         ],
         "resize_keyboard": True,
         "is_persistent": True
@@ -316,6 +323,7 @@ def set_bot_commands(token: str) -> bool:
     """Telegram istemcisindeki slash (/) komut menüsünü kaydeder."""
     commands = [
         {"command": "menu", "description": "🏠 Ana Menü ve Tüm Kategoriler"},
+        {"command": "canli", "description": "🎙️ Canlı Konuş — telefondan sesli sohbet"},
         {"command": "pencere", "description": "🖥️ Pencere & Gezinme (Alt+Tab, Win+D, Win+E)"},
         {"command": "duzenleme", "description": "✍️ Yazı & Düzenleme (Ctrl+C, Ctrl+V, Ctrl+Z)"},
         {"command": "tarayici", "description": "🌐 Tarayıcı & Sekme (Ctrl+T, Ctrl+W, F5)"},
