@@ -338,7 +338,7 @@ Git izlemesinde OLMAYAN dosyalar: `config.json`, `user_data.json`, `app_cache.js
 
 ---
 
-## 📊 Durum (son güncelleme: 4 Kas 2026 — Çekirdek Ayarları sıfırdan; exe DERLENMEDİ, son exe 3 Kas 00:26)
+## 📊 Durum (son güncelleme: 4 Kas 2026 — Çekirdek Ayarları sıfırdan; exe derlendi 4 Kas 21:34)
 
 ### ⚙️ 4 Kas — Çekirdek Ayarları ekranı sıfırdan (bölümler + arama)
 Kullanıcı: "ayarlar ekranını sıfırdan yaz, parça parça alanlara böl, istediğim şeyi tek
@@ -367,7 +367,8 @@ alanı bile yoktu).
   setWidget` içeriğe autoFillBackground veriyor → `#ayarIcerik` saydam yapıldı.
 * `test_inisiyatif` red testi tarihe bağlıydı (reddet gerçek saati yazıyor, test 2 Kas'ı
   bekliyordu) → 4 Kas'ta kırıldı; testte saat sabitlendi.
-* ⚠️ Gerçek uygulamada açılıp denenmedi, exe derlenmedi.
+* exe 4 Kas 21:34 derlendi + UltronApp'e dağıtıldı; yeni kod PYZ arşivinde doğrulandı.
+  ⚠️ Kullanıcı gerçek uygulamada henüz açıp denemedi.
 
 ### 👆 2 Kas (6) — Canlı Konuş telefonda denendi: dokun-konuş + sesli kısa cevap
 Kullanıcı iPhone'da denedi (Tailscale kuruldu): "güzel çalışıyor ama sürekli dinleme anlama
@@ -792,7 +793,7 @@ istenmeyen bir yan etkidir.
 
 | Tarih | Yapılan | Sonuç |
 |-------|---------|-------|
-| 4 Kas | **⚙️ ÇEKİRDEK AYARLARI SIFIRDAN.** Kullanıcı aradığını tek seferde bulmak istedi. 7 bölümlük menü + kaydırılan kartlar + arama (Türkçe harf katlamalı) + değişiklik sayacı / Geri al / Ctrl+S; yalnız seçili sağlayıcının alanları; 5 ayar ekrana geldi; takvim/hatırlatma ön-uyarısında 0 artık kapatıyor; Canlı Konuş kapatılınca açık sunucu duruyor | ✅ **1082 test yeşil** · ekran PNG'ye çizilip bakıldı · exe derlenmedi |
+| 4 Kas | **⚙️ ÇEKİRDEK AYARLARI SIFIRDAN.** Kullanıcı aradığını tek seferde bulmak istedi. 7 bölümlük menü + kaydırılan kartlar + arama (Türkçe harf katlamalı) + değişiklik sayacı / Geri al / Ctrl+S; yalnız seçili sağlayıcının alanları; 5 ayar ekrana geldi; takvim/hatırlatma ön-uyarısında 0 artık kapatıyor; Canlı Konuş kapatılınca açık sunucu duruyor | ✅ **1082 test yeşil** · ekran PNG'ye çizilip bakıldı · exe 4 Kas 21:34 |
 | 2 Kas (6) | **👆 CANLI KONUŞ DOKUN-KONUŞ + SESLİ KISA CEVAP.** Kullanıcı iPhone'da denedi: çalışıyor ama sürekli dinleme döngüsü istemiyor, cevap gecikmesi uzun. Sayfa varsayılanı dokun-konuş (`hazir` durumu: mikrofon açık, ses işlenmez), "Sürekli dinle" seçenek. Sesli turda `SESLI_KURAL` (≤2 cümle; Telegram hariç). Ölçüm: kullanıcının modeli qwen2.5:7b → 9,9 sn; qwen3:4b-instruct + kısa kural → 3,3 sn | ✅ **1048 test yeşil** (önce 1046) · tarayıcıda sahte mikrofonla doğrulandı · exe derlendi (3 Kas 00:26) |
 | 2 Kas (5) | **🔐 FAZ D.** (1) `plan_executor._adim_guvenlik` `arac.intent` okuyordu (alan `intentler`) → niyete bağlı güvenlik kuralları plan adımında ölüydü; çok adımlı komutta `klavye_tusu` Alt+F4 onaysız basılıyordu, medya adımı gereksiz onay istiyordu. (2) TV sesinin kaynağı doğrulandı: odak ekranında boş kutuda Enter → örtük gönderim → mikrofon düğmesine tıklama. `app.js` boş Enter'ı yutar. İkisi de önce kırılan testle kilitli | ✅ **1046 test yeşil** (önce 1040) · tarayıcıda gerçek Enter ile doğrulandı · exe derlendi |
 | 2 Kas (4) | **🎙️ CANLI KONUŞ (Faz C).** Telefonda Ultron'la sesli konuşma: `features/canli_konus.py` (yalnız 127.0.0.1, `tailscale serve` taşır, bellekte token, Origin/içerik/boyut/tek-cümle kapıları) + mobil sayfa (ses algılama, sözünü kesme, yazı kutusu). Telegram `/canli` + menü düğmesi. Onay ve teklif sesle, `ses_kapisi` geçerli. edge-tts 7.2.8 → 403 (masaüstünde gTTS yedeği yüzünden görünmüyordu) → 7.3.1 + Canlı Konuş/Telegram sesli yanıta gTTS yedeği. `scripts/canli_gecikme.py`: STT 0,8 · model 3,0 · TTS 2,4 sn, uçtan uca ort 7,5 sn | ✅ **1040 test yeşil** (önce 1006) · tarayıcıda sahte motorla doğrulandı · ⚠️ gerçek telefonda denenmedi, exe yok |
