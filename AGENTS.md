@@ -338,7 +338,36 @@ Git izlemesinde OLMAYAN dosyalar: `config.json`, `user_data.json`, `app_cache.js
 
 ---
 
-## 📊 Durum (son güncelleme: 2 Kas 2026 — Canlı Konuş dokun-konuş + sesli kısa cevap; exe derlendi 3 Kas 00:26)
+## 📊 Durum (son güncelleme: 4 Kas 2026 — Çekirdek Ayarları sıfırdan; exe DERLENMEDİ, son exe 3 Kas 00:26)
+
+### ⚙️ 4 Kas — Çekirdek Ayarları ekranı sıfırdan (bölümler + arama)
+Kullanıcı: "ayarlar ekranını sıfırdan yaz, parça parça alanlara böl, istediğim şeyi tek
+seferde bulabilmek istiyorum". Eski ekran 30+ alanı TEK uzun formda diziyordu (kaydırma
+alanı bile yoktu).
+* `ui/components/settings_view.py` yeniden yazıldı: solda 7 bölümlük menü (Yapay Zekâ,
+  Davranış, Ses ve Mikrofon, Telegram, Takvim, E-posta, Yerel API), sağda kaydırılan kartlar
+  (menüye tıkla → karta kayar; kaydırdıkça menü işaretlenir; sayfa 720 px'ten darsa menü
+  gizlenir). Üstte **arama** (Ctrl+F, Esc): başlık + açıklama + bölüm adı + anahtar
+  kelimelerde arar, Türkçe harf katlar ("sifre" → "şifre"), çok kelimede hepsi geçmeli.
+  Yalnız SEÇİLİ sağlayıcının alanları görünür; Claude alanları yalnız hibrit ajanda.
+  Aç/kapa ayarlar kayan anahtar (`Anahtar`, QCheckBox alt sınıfı; satıra tıklamak da
+  çevirir). Gizli alanlarda 👁. Alt çubukta **değişiklik sayacı**, "Geri al", Kaydet (Ctrl+S).
+  Açılır pencere (QMessageBox) YOK — sonuçlar satırda/alt çubukta. Bağlantı denemesi arka
+  planda (arayüz donmaz); Gemini anahtarı artık URL'de değil `x-goog-api-key` başlığında.
+* Ekrana yeni gelen ayarlar (önce yalnız config.json'dan): `inisiyatif_acik`,
+  `canli_konus_acik`, `canli_konus_port`, `ollama_hazir_tut`, `reminder_lead_minutes`.
+* Yan düzeltmeler: takvim ön-uyarısında "0 = kapalı" yazıyordu ama `_pozitif_sayi` 0'ı 15'e
+  çeviriyordu → artık sayı kutusu, 0 = "Kapalı". `check_upcoming_reminders` da `or 10` ile
+  0'ı 10 yapıyordu → düzeldi. `canli_konus.ayar_degisti()`: Canlı Konuş ayardan kapatılınca
+  ya da portu değişince AÇIK sunucu durur (eskiden Ultron kapanana dek çalışıyordu).
+  config.json yazılamazsa pencere `settings_view.kayit_basarisiz()` çağırır, ekran
+  "Kaydedildi" demez. Sayfa açılınca değişiklik yoksa form config'ten tazelenir.
+* Görsel doğrulama: ekran sahte config + uygulama temasıyla PNG'ye çizildi (860 ve 620 px,
+  arama, boş sonuç, değişiklik sayacı). İlk çizimde kartların arkası BEYAZDI: `QScrollArea.
+  setWidget` içeriğe autoFillBackground veriyor → `#ayarIcerik` saydam yapıldı.
+* `test_inisiyatif` red testi tarihe bağlıydı (reddet gerçek saati yazıyor, test 2 Kas'ı
+  bekliyordu) → 4 Kas'ta kırıldı; testte saat sabitlendi.
+* ⚠️ Gerçek uygulamada açılıp denenmedi, exe derlenmedi.
 
 ### 👆 2 Kas (6) — Canlı Konuş telefonda denendi: dokun-konuş + sesli kısa cevap
 Kullanıcı iPhone'da denedi (Tailscale kuruldu): "güzel çalışıyor ama sürekli dinleme anlama
@@ -763,6 +792,7 @@ istenmeyen bir yan etkidir.
 
 | Tarih | Yapılan | Sonuç |
 |-------|---------|-------|
+| 4 Kas | **⚙️ ÇEKİRDEK AYARLARI SIFIRDAN.** Kullanıcı aradığını tek seferde bulmak istedi. 7 bölümlük menü + kaydırılan kartlar + arama (Türkçe harf katlamalı) + değişiklik sayacı / Geri al / Ctrl+S; yalnız seçili sağlayıcının alanları; 5 ayar ekrana geldi; takvim/hatırlatma ön-uyarısında 0 artık kapatıyor; Canlı Konuş kapatılınca açık sunucu duruyor | ✅ **1082 test yeşil** · ekran PNG'ye çizilip bakıldı · exe derlenmedi |
 | 2 Kas (6) | **👆 CANLI KONUŞ DOKUN-KONUŞ + SESLİ KISA CEVAP.** Kullanıcı iPhone'da denedi: çalışıyor ama sürekli dinleme döngüsü istemiyor, cevap gecikmesi uzun. Sayfa varsayılanı dokun-konuş (`hazir` durumu: mikrofon açık, ses işlenmez), "Sürekli dinle" seçenek. Sesli turda `SESLI_KURAL` (≤2 cümle; Telegram hariç). Ölçüm: kullanıcının modeli qwen2.5:7b → 9,9 sn; qwen3:4b-instruct + kısa kural → 3,3 sn | ✅ **1048 test yeşil** (önce 1046) · tarayıcıda sahte mikrofonla doğrulandı · exe derlendi (3 Kas 00:26) |
 | 2 Kas (5) | **🔐 FAZ D.** (1) `plan_executor._adim_guvenlik` `arac.intent` okuyordu (alan `intentler`) → niyete bağlı güvenlik kuralları plan adımında ölüydü; çok adımlı komutta `klavye_tusu` Alt+F4 onaysız basılıyordu, medya adımı gereksiz onay istiyordu. (2) TV sesinin kaynağı doğrulandı: odak ekranında boş kutuda Enter → örtük gönderim → mikrofon düğmesine tıklama. `app.js` boş Enter'ı yutar. İkisi de önce kırılan testle kilitli | ✅ **1046 test yeşil** (önce 1040) · tarayıcıda gerçek Enter ile doğrulandı · exe derlendi |
 | 2 Kas (4) | **🎙️ CANLI KONUŞ (Faz C).** Telefonda Ultron'la sesli konuşma: `features/canli_konus.py` (yalnız 127.0.0.1, `tailscale serve` taşır, bellekte token, Origin/içerik/boyut/tek-cümle kapıları) + mobil sayfa (ses algılama, sözünü kesme, yazı kutusu). Telegram `/canli` + menü düğmesi. Onay ve teklif sesle, `ses_kapisi` geçerli. edge-tts 7.2.8 → 403 (masaüstünde gTTS yedeği yüzünden görünmüyordu) → 7.3.1 + Canlı Konuş/Telegram sesli yanıta gTTS yedeği. `scripts/canli_gecikme.py`: STT 0,8 · model 3,0 · TTS 2,4 sn, uçtan uca ort 7,5 sn | ✅ **1040 test yeşil** (önce 1006) · tarayıcıda sahte motorla doğrulandı · ⚠️ gerçek telefonda denenmedi, exe yok |

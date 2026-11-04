@@ -303,6 +303,7 @@ class CanliKonusSunucusu:
                  stt: Callable = None, tts: Callable = None, taban_adres: str = None):
         self.oturum = oturum
         self.port = port
+        self.istenen_port = port          # `port` 0 ise baslat() gerçeğini yazar; ayar karşılaştırması bununla
         self.taban_adres = taban_adres
         self._stt = stt
         self._tts = tts
@@ -428,10 +429,7 @@ def baglanti_iste():
         return "⚠️ Canlı Konuş hazır değil (Ultron penceresi açık olmalı).", None
     if config.get('canli_konus_acik', True) is False:
         return "🎙️ Canlı Konuş ayarlardan kapatılmış (`canli_konus_acik`).", None
-    try:
-        port = int(config.get('canli_konus_port') or VARSAYILAN_PORT)
-    except (TypeError, ValueError):
-        port = VARSAYILAN_PORT
+    port = _istenen_port(config)
 
     taban = (config.get('canli_konus_adres') or '').strip() or tailscale_adresi()
     if not taban:
@@ -456,3 +454,30 @@ def durdur() -> None:
         if _SUNUCU is not None:
             _SUNUCU.durdur()
             _SUNUCU = None
+
+
+def _istenen_port(config: dict) -> int:
+    try:
+        return int(config.get('canli_konus_port') or VARSAYILAN_PORT)
+    except (TypeError, ValueError):
+        return VARSAYILAN_PORT
+
+
+def ayar_degisti(config: dict) -> bool:
+    """Ayarlar kaydedilince pencere çağırır. Canlı Konuş KAPATILDIYSA ya da
+    portu DEĞİŞTİYSE açık sunucu durur (telefondaki bağlantı geçersiz olur);
+    sonraki /canli yeni ayarla açar. Durdurduysa True.
+
+    Eskiden sunucu bir kez açılınca ayardan kapatmak onu durdurmuyordu: yeni
+    /canli istekleri reddediliyor ama eski bağlantı Ultron kapanana dek çalışıyordu.
+    """
+    config = config or {}
+    with _SUNUCU_KILIDI:
+        sunucu = _SUNUCU
+    if sunucu is None:
+        return False
+    if config.get('canli_konus_acik', True) is False or \
+            _istenen_port(config) != sunucu.istenen_port:
+        durdur()
+        return True
+    return False

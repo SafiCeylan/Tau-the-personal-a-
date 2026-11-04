@@ -445,7 +445,7 @@ class TelegramWorkerThread(QThread):
             tg.send_message(
                 token, chat_id,
                 "⛔ **Yetkisiz erişim.** Bu bot ULTRON'un sahibine kilitlidir.\n\n"
-                f"Bot sizinse: ULTRON masaüstü → Çekirdek Ayarları → 'Telegram Chat ID' "
+                f"Bot sizinse: ULTRON masaüstü → Çekirdek Ayarları → Telegram ve Telefon → 'Chat ID' "
                 f"alanına şunu girin: `{chat_id}`"
             )
             return
@@ -2173,7 +2173,11 @@ class TauMainWindow(QMainWindow):
     def check_upcoming_reminders(self):
         """Yaklaşan hatırlatmalar için PROAKTİF ön-uyarı ("toplantıya 10 dk kaldı").
         Her hatırlatma için ön-uyarı yalnızca BİR kez verilir (bellekteki set)."""
-        lead = int(self.controller.config.get('reminder_lead_minutes', 10) or 10)
+        # 0 = kapalı. Eskiden `int(... or 10)` 0'ı 10'a çeviriyordu → kapatılamıyordu.
+        try:
+            lead = int(self.controller.config.get('reminder_lead_minutes', 10))
+        except (TypeError, ValueError):
+            lead = 10
         if lead <= 0:
             return
         try:
@@ -2695,3 +2699,14 @@ class TauMainWindow(QMainWindow):
                 OTURUM.config_guncelle(new_cfg)
             except Exception:
                 pass
+
+            # Canlı Konuş kapatıldıysa / portu değiştiyse açık sunucu durur
+            try:
+                from features import canli_konus
+                canli_konus.ayar_degisti(new_cfg)
+            except Exception as e:
+                print(f"[TAU] Canlı Konuş ayarı uygulanamadı: {e}")
+        else:
+            # Ayarlar ekranı "Kaydedildi" demesin; sinyal eşzamanlı, ekran bunu görür
+            self.settings_view.kayit_basarisiz(
+                "config.json yazılamadı (dosya başka programda açık ya da salt okunur olabilir)")

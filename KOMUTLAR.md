@@ -3,6 +3,10 @@
 > Tüm komutlar hem masaüstünden hem Telegram'dan çalışır.
 > Riskli olanlar (mesaj gönderme, uygulama kapatma) onay kartı ister.
 
+> ⚙️ **Ayarlar:** sol menü → *Çekirdek Ayarları*. Üstteki kutuya aradığını yaz (Ctrl+F):
+> "mikrofon", "şifre", "telegram", "port"… ya da soldan bölüm seç. Değiştirdiklerin alt
+> çubukta sayılır; **Kaydet** (Ctrl+S) ya da **Geri al**.
+
 ---
 
 ## 📱 WHATSAPP
@@ -174,7 +178,7 @@ hayır / gerek yok / istemiyorum           ← bir daha sormaz
 > • **Evet demeden hiçbir şey yapılmaz.** Başka bir şey yazarsan teklif düşer.
 > • Günde en çok 8 teklif, iki teklif arası en az 30 dk; 23:00–08:00 telefona gelmez.
 > • Bilgisayarın başındaysan masaüstünde kart, değilsen Telegram'da düğmeler.
-> • Kapatmak için ayarlarda `inisiyatif_acik: false`.
+> • Kapatmak için: Ayarlar → 🤖 Davranış → **Kendiliğinden öneri getirsin**.
 
 ## 📂 DOSYA
 ```
@@ -405,7 +409,7 @@ sus                                       ← konuşmayı anında keser
 > uyandırmaz — yalnız "ultra" duyunca uyanmak, "dolar kaç lira" gibi sıradan
 > cümlelerde de tetikliyordu.
 >
-> **Mikrofon:** Ayarlar → Mikrofon → listeden seç → **🎙️ Test Et** ve 3 saniye
+> **Mikrofon:** Ayarlar → 🎙️ Ses ve Mikrofon → listeden seç → **Test et** ve 3 saniye
 > konuş; seviye çubuğu sesinle dolmalı. "Stereo Karışımı" listede yok — o bir
 > mikrofon değil, hoparlörden çıkan sesi kaydeder.
 >
@@ -433,7 +437,7 @@ sohbeti bitir" de; 3 dakika konuşmazsan mikrofon kapanır. Sesli konuşamadığ
 >    bağlantı verirse onu aç, **Enable**'a bas; komut kendiliğinden tamamlanır.
 >
 > **Bağlantı Ultron her açıldığında değişir** — eski bağlantı çalışmaz, kimseyle paylaşma.
-> Kapatmak istersen ayarlarda `canli_konus_acik: false`.
+> Kapatmak istersen: Ayarlar → 📱 Telegram → **Canlı Konuş** (açık bağlantı da kapanır).
 
 ## 🎛️ MODLAR
 ```
@@ -443,7 +447,7 @@ sohbeti bitir" de; 3 dakika konuşmazsan mikrofon kapanır. Sesli konuşamadığ
 
 ## 📱 TELEGRAM ÖZEL
 - 🎙️ **Sesli mesaj** at → yazıya çevirip komut olarak işler; cevabı yazılı **ve sesli not**
-  olarak döner (Ayarlar → "Telegram Sesli Yanıt" ile kapatılabilir; yazılı komuta sesli not gitmez)
+  olarak döner (Ayarlar → 📱 Telegram → "Sesli mesaja sesli cevap" ile kapatılabilir; yazılı komuta sesli not gitmez)
 - 📎 **Dosya/fotoğraf** gönder → PC'nin İndirilenler'ine kaydeder
 - `/start` → yardım menüsü
 
@@ -602,7 +606,7 @@ Telegram: /harcama  ·  💰 Harcama Özeti butonu
 
 ## 🌐 YEREL HTTP WEBHOOK API (Mobil & Akıllı Ev)
 
-> **VARSAYILAN KAPALI.** Ayarlar → *Webhook API* kutusunu işaretle, *Üret* ile
+> **VARSAYILAN KAPALI.** Ayarlar → 🔗 Yerel API → *Yerel HTTP API*'yi aç, *Üret* ile
 > token oluştur ve kaydet. Token olmadan sunucu başlamaz.
 
 ```
@@ -639,7 +643,7 @@ zararlı bir web sayfasının arka planda Ultron'a komut göndermesini engeller.
 
 ## 🤖 AJAN MODU (anlaşılmayan ve çok adımlı istekler)
 
-Ayarlar → **🤖 Ajan Modu**: `Kapalı` (varsayılan) · `Yerel (Ollama)` · `Hibrit (Claude, yoksa Ollama)`.
+Ayarlar → 🤖 Davranış → **Ajan modu**: `Kapalı` (varsayılan) · `Yerel (Ollama)` · `Hibrit (Claude, yoksa Ollama)`.
 Hızlı komutlar ("chrome aç", "sesi %50 yap") her modda eskisi gibi anında çalışır.
 Ajan yalnızca Ultron'un kalıplarla ANLAMADIĞI ya da çok adımlı cümleleri üstlenir:
 

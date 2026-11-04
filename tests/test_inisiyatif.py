@@ -198,8 +198,16 @@ class CevapTest(_Temel):
             self.assertIsNone(ini.kabul('masaustu'))
 
     def test_reddedilen_bir_daha_gelmez_ve_tur_o_gun_susar(self):
+        # reddet() gerçek saati yazar; "o gün" GUNDUZ'ün günü olmalı. Saat
+        # sabitlenmeyince test 2 Kas'ta geçti, 4 Kas'ta kırıldı.
+        class _SabitSaat(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return GUNDUZ
+
         t = self.sor(etkinlikler=[_etkinlik(GUNDUZ, 40)])
-        ini.reddet('masaustu')
+        with patch.object(ini, 'datetime', _SabitSaat):
+            ini.reddet('masaustu')
         veri = ini._durum_yukle()
         self.assertIn(t['kimlik'], veri['red'])
         self.aralik_gecsin()

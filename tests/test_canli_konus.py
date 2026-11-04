@@ -275,6 +275,30 @@ class BaglantiIsteTest(unittest.TestCase):
             ayar['canli_konus_adres'] = 'https://yeni.tailnet.ts.net'     # ayar kaydedildi
             self.assertTrue(ck.baglanti_iste()[1].startswith('https://yeni.tailnet.ts.net/#t='))
 
+    def test_ayardan_kapatilinca_acik_sunucu_durur(self):
+        """3 Kas: eskiden kapatmak yalnız YENİ /canli'yi reddediyordu, açık
+        bağlantı Ultron kapanana dek çalışıyordu."""
+        ayar = {'canli_konus_adres': 'https://pc.tailnet.ts.net'}
+        ck.hazirla(SahteMotor(), lambda: ayar)
+        with patch.object(ck, 'VARSAYILAN_PORT', 0):
+            ck.baglanti_iste()
+            self.assertFalse(ck.ayar_degisti(dict(ayar)))           # değişiklik yok → açık kalır
+            self.assertIsNotNone(ck._SUNUCU)
+            self.assertTrue(ck.ayar_degisti(dict(ayar, canli_konus_acik=False)))
+            self.assertIsNone(ck._SUNUCU)
+
+    def test_port_degisince_sunucu_durur(self):
+        ayar = {'canli_konus_adres': 'https://pc.tailnet.ts.net'}
+        ck.hazirla(SahteMotor(), lambda: ayar)
+        with patch.object(ck, 'VARSAYILAN_PORT', 0):
+            ck.baglanti_iste()
+            self.assertTrue(ck.ayar_degisti(dict(ayar, canli_konus_port=8999)))
+            self.assertIsNone(ck._SUNUCU)
+
+    def test_sunucu_yoksa_ayar_degisti_bir_sey_yapmaz(self):
+        self.assertFalse(ck.ayar_degisti({'canli_konus_acik': False}))
+        self.assertFalse(ck.ayar_degisti(None))
+
     def test_tailscale_adresi_kendi_dns_adindan(self):
         cikti = SimpleNamespace(stdout=json.dumps({'Self': {'DNSName': 'pc.tail1234.ts.net.'},
                                                    'Peer': {'x': {'DNSName': 'telefon.ts.net.'}}}))
