@@ -3,6 +3,7 @@ Sabah Brifingi — "günaydın" / "sabah brifingi" deyince tek mesajda:
   🌤️ hava durumu (wttr.in — API anahtarı gerektirmez, şehir verilmezse IP'den bulur)
   💵 döviz kurları (open.er-api.com — API anahtarı gerektirmez)
   ⏰ bugünkü hatırlatmalar (SQLite)
+  📬 okunmamış önemli mailler (Gmail IMAP, salt okunur — features/inbox_summary.py)
 
 Şehir tercihi user_data.json içindeki "sehir" anahtarından okunur (opsiyonel).
 """
@@ -422,5 +423,15 @@ def sabah_brifingi_olustur(cursor=None):
             bolumler.append(b if b else f"{hata_etiketi}.")
         except Exception as e:
             bolumler.append(f"{hata_etiketi} ({type(e).__name__}).")
+
+    # 📬 Gelen kutusu — Gmail bilgisi girilmemişse (None) bölüm HİÇ görünmez;
+    # "okunamadı" yalnız gerçekten bağlanılamadığında yazılır.
+    try:
+        from features.inbox_summary import gelen_kutusu_bolumu
+        mail_bolumu = gelen_kutusu_bolumu()
+        if mail_bolumu:
+            bolumler.append(mail_bolumu)
+    except Exception as e:
+        bolumler.append(f"📬 Gelen kutusu okunamadı ({type(e).__name__}).")
 
     return baslik + "\n" + "\n\n".join(bolumler)

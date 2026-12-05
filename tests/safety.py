@@ -232,6 +232,18 @@ def guvenlik_zirhi_kur():
     except Exception as e:
         print(f"[Zırh] calendar_tools yamalanamadı: {e}")
 
+    # 📬 GELEN KUTUSU — brifingi çağıran her test kullanıcının GERÇEK
+    # config.json'ındaki Gmail bilgisiyle IMAP'e bağlanıyordu. Ayarlar
+    # "kimlik yok" döner → bölüm görünmez; bağlantı da ayrıca kesilir.
+    try:
+        from features import inbox_summary as _ib
+        hedefler.append(mock.patch.object(_ib, '_ayarlar', lambda: {
+            'kullanici': '', 'sifre': '', 'acik': False, 'gun': 1, 'adet': 5}))
+        hedefler.append(mock.patch.object(
+            _ib, '_imap_baglan', _kaydet('imap.baglan')))
+    except Exception as e:
+        print(f"[Zırh] inbox_summary yamalanamadı: {e}")
+
     for _modul_adi in ('suggestions', 'custom_shortcuts'):
         try:
             _modul = __import__(f'features.{_modul_adi}', fromlist=[_modul_adi])
