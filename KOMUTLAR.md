@@ -88,6 +88,24 @@ x@y.com'a eposta yolla merhaba                       ← rehbersiz, doğrudan ad
 
 ---
 
+## 📅 TAKVİM (Google Takvim'e yazar)
+
+| Komut | Ne yapar |
+|---|---|
+| `yarın 3'te toplantı ekle` | Etkinliği **Google Takvim'e** yazar (bağlıysa), 15 dk önce hatırlatır. Dakikasız 1–7 arası saat öğleden sonra sayılır ("3'te" → 15:00); sabah için `sabah 7'de` ya da `07:00` yaz |
+| `takvime cuma 14:00-16:00 sunum ekle` | Bitiş saatli etkinlik |
+| `bugün ne var` · `yarın programım` · `bu hafta takvim` | Listeler (Google'dan tazeleyerek) |
+| `sıradaki toplantı` | İlk yaklaşan etkinlik |
+| `takvimden 3'ü sil` | Numaralı etkinliği siler — Google'dan gelense Google'dan da |
+| `takvimi senkronize et` | Google + ICS abonelikleri hemen çekilir (zaten 30 dk'da bir otomatik) |
+| `google takvimi bağla` | İlk kez: kurulum rehberi; dosya hazırsa tarayıcıda izin ister |
+| `google takvim bağlantısını kes` | Yetkiyi iptal eder, Ultron yalnız yerel takvime yazar |
+
+**Bir kerelik kurulum:** console.cloud.google.com → Google Calendar API'yi etkinleştir → OAuth izin ekranı (Harici, kendini test kullanıcısı ekle) → OAuth istemci kimliği, tür **Masaüstü uygulaması** → JSON'u `%APPDATA%\ULTRON\google_client_secret.json` olarak kaydet → `google takvimi bağla`.
+Sabah brifingi Google'daki gerçek etkinlikleri brifingden hemen önce çeker.
+
+---
+
 ## ⏰ HATIRLATMA
 ```
 yarın 14:00 toplantıyı hatırlat

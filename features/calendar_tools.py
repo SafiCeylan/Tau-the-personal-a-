@@ -17,6 +17,11 @@ ULTRON — TAKVİM
   3. ICS DIŞA AKTARIM  Yerel etkinlikler .ics dosyası olur; kullanıcı onu
                     telefonuna/Google'a kendi ekler.
 
+  4. GOOGLE TAKVİM  (5 Ara 2026) `features/google_calendar.py` bağlıysa ekleme
+                    ÖNCE Google'a yazılır, yerel satır onun kopyasıdır
+                    (kaynak='google'). ICS aboneliğinin "tek yönlü" sınırı
+                    yalnız ICS için geçerli; Google API iki yönlüdür.
+
 NEDEN AYRI BİR TABLO (hatırlatmalar varken):
     Hatırlatma bir ANDIR ("14:00'te dürt"), etkinlik bir ARALIKTIR ("14:00-15:00
     toplantı"). Hatırlatmalar tablosuna süre/yer/kaynak eklemek onu iki işe birden
@@ -42,6 +47,8 @@ from core.paths import veri_yolu
 # 9'da") iki ayrı ayrıştırıcının farklı yorumlaması, kullanıcının hatırlatması
 # ile etkinliğinin farklı saatlere düşmesi demektir.
 from features.reminders import _saat_ayikla, _gun_kaydirma
+from features import google_calendar as gtakvim
+from features.google_calendar import KAYNAK_GOOGLE, GoogleTakvimHatasi
 
 GUNLER = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar']
 AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
@@ -247,6 +254,13 @@ def tarih_coz(mesaj: str, now: datetime = None):
         # "aksam 8" / "gece 11" → öğleden sonrayı kastediyor
         if h < 12 and re.search(r'\b(aksam|gece|ogleden sonra)\b', sade_saat):
             h += 12
+        # VARSAYIM: dakikasız "3'te" / "saat 5" bir ETKİNLİK için öğleden
+        # sonradır — kimse sabah 03:00'e toplantı koymaz. 1–7 arası çıplak saat
+        # +12 alır; "sabah 7", "07:00", "gece 3" gibi açık ifadelere dokunulmaz.
+        # (Hatırlatma ayrıştırıcısı DEĞİŞMEDİ; bu kural yalnız takvimde.)
+        elif 1 <= h <= 7 and not re.search(r'[:.]\d{2}', saat_txt) and \
+                not re.search(r'\b(sabah\w*|gece|erken|ogle\w*)\b', sade_saat):
+            h += 12
         temizlenecek.append(saat_txt)
 
         if hedef_gun is None:
@@ -329,7 +343,9 @@ def etkinlik_ekle(cursor, conn, baslik: str, baslangic: datetime,
     yeni_id = cursor.lastrowid
 
     hatirlatma_kuruldu = False
-    if kaynak == KAYNAK_YEREL:
+    # Google'a Ultron'dan yazılan etkinlik de kullanıcının KENDİ eklediğidir →
+    # aynı toast/Telegram hatırlatmasını hak eder. Senkronla gelenler almaz.
+    if kaynak in (KAYNAK_YEREL, KAYNAK_GOOGLE):
         hatirlatma_kuruldu = _hatirlatma_kopru(cursor, baslik, baslangic,
                                                tum_gun, hatirlatma_dk)
     conn.commit()
@@ -375,13 +391,24 @@ def _hatirlatma_kopru(cursor, baslik: str, baslangic: datetime,
 
 def etkinlik_sil(cursor, conn, etkinlik_id: int) -> str:
     tabloyu_hazirla(cursor, conn)
-    cursor.execute("SELECT baslik, kaynak FROM takvim_etkinlikleri WHERE id = ?",
+    cursor.execute("SELECT baslik, kaynak, dis_uid FROM takvim_etkinlikleri WHERE id = ?",
                    (etkinlik_id,))
     satir = cursor.fetchone()
     if not satir:
         return f"⚠️ #{etkinlik_id} numaralı etkinlik bulunamadı."
 
-    baslik, kaynak = satir[0], satir[1]
+    baslik, kaynak, dis_uid = satir[0], satir[1], satir[2]
+    if kaynak == KAYNAK_GOOGLE:
+        # Önce Google, SONRA yerel: Google reddederse yerelden silmek, bir
+        # sonraki senkronda geri gelecek bir "sildim" yalanı olur.
+        try:
+            gtakvim.etkinlik_sil(dis_uid)
+        except GoogleTakvimHatasi as e:
+            return f"⚠️ **{baslik}** Google Takvim'den silinemedi: {e}"
+        cursor.execute("DELETE FROM takvim_etkinlikleri WHERE id = ?", (etkinlik_id,))
+        conn.commit()
+        return f"🗑️ **{baslik}** Google Takvim'den silindi."
+
     if kaynak != KAYNAK_YEREL:
         # Dış takvimden gelen satırı silmek işe yaramaz: sonraki senkron geri
         # getirir. Kullanıcıya "sildim" demek yalan olur.
@@ -839,6 +866,116 @@ def ics_senkronize(cursor, conn, adresler=None):
 
 
 # ---------------------------------------------------------------------------
+# GOOGLE TAKVİM SENKRONU (API — iki yönlü)
+# ---------------------------------------------------------------------------
+# Son Google senkronunun zamanı. Sorgu başına ağa çıkmamak için kısıt.
+_son_google_senkron = None
+GOOGLE_TAZELEME_SN = 120
+
+
+def _etkinlikleri_yaz(cursor, kaynak: str, etkinlikler) -> int:
+    """Bir kaynağın satırlarını siler ve yenilerini yazar (yerellere dokunmaz)."""
+    cursor.execute("DELETE FROM takvim_etkinlikleri WHERE kaynak = ?", (kaynak,))
+    sayi = 0
+    for e in etkinlikler:
+        try:
+            cursor.execute("""
+                INSERT OR REPLACE INTO takvim_etkinlikleri
+                    (baslik, baslangic, bitis, tum_gun, yer, aciklama, kaynak, dis_uid)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """, (e['baslik'], e['baslangic'].strftime(_ZAMAN_BICIM),
+                  e['bitis'].strftime(_ZAMAN_BICIM) if e['bitis'] else None,
+                  1 if e['tum_gun'] else 0, e['yer'], e['aciklama'],
+                  kaynak, e['uid']))
+            sayi += 1
+        except Exception as ie:
+            print(f"[ULTRON Takvim] Etkinlik yazilamadi: {ie}")
+    return sayi
+
+
+def google_senkronize(cursor, conn) -> int:
+    """
+    Google Takvim'deki etkinlikleri yerel tabloya çeker. Dönen: etkinlik sayısı.
+
+    Hata FIRLATIR (GoogleTakvimHatasi) — "Google'a ulaşılamadı" ile "takvim
+    boş" aynı şey değildir; çağıran hangisi olduğunu kullanıcıya söyler.
+    Hata hâlinde eski satırlar SİLİNMEZ (ağ kopunca brifing boş görünmesin).
+    """
+    global _son_google_senkron
+    tabloyu_hazirla(cursor, conn)
+    now = datetime.now()
+    etkinlikler = gtakvim.etkinlikleri_listele(now - timedelta(days=GECMIS_GUN),
+                                               now + timedelta(days=GELECEK_GUN))
+    sayi = _etkinlikleri_yaz(cursor, KAYNAK_GOOGLE, etkinlikler)
+    conn.commit()
+    _son_google_senkron = datetime.now()
+    return sayi
+
+
+def google_tazele(cursor, conn=None, en_az_sn: int = GOOGLE_TAZELEME_SN):
+    """
+    Sorgu/brifing öncesi Google'ı tazeler (bağlı değilse hiçbir şey yapmaz).
+
+    Dönen: None (sorun yok) ya da kullanıcıya gösterilecek kısa not.
+    Asla fırlatmaz — takvim okunamıyor diye brifing çökmemeli.
+    """
+    if not gtakvim.bagli_mi():
+        return None
+    if _son_google_senkron and \
+            (datetime.now() - _son_google_senkron).total_seconds() < en_az_sn:
+        return None
+    conn = conn or getattr(cursor, 'connection', None)
+    if conn is None:
+        return None
+    try:
+        google_senkronize(cursor, conn)
+        return None
+    except GoogleTakvimHatasi as e:
+        return f"⚠️ Google Takvim tazelenemedi ({e}) — son bilinen liste:"
+    except Exception as e:
+        return f"⚠️ Google Takvim tazelenemedi ({type(e).__name__}) — son bilinen liste:"
+
+
+def _google_ics_mi(adres: str) -> bool:
+    return 'calendar.google.com' in (adres or '').lower()
+
+
+def dis_takvimleri_senkronize(cursor, conn):
+    """
+    ICS abonelikleri + Google API. Dönen: (toplam_etkinlik, [hata mesajları])
+
+    VARSAYIM: Google API bağlıyken Google'ın gizli iCal adresi ATLANIR — ikisi
+    aynı takvimi iki kez getirir, brifingde her toplantı çift görünür. Atlanan
+    kaynağın eski satırları da temizlenir.
+    """
+    adresler = ics_kaynaklari()
+    google = gtakvim.bagli_mi()
+    if google:
+        atlanan = [(sira, a) for sira, a in enumerate(adresler) if _google_ics_mi(a)]
+        if atlanan:
+            tabloyu_hazirla(cursor, conn)
+            for sira, a in atlanan:
+                cursor.execute("DELETE FROM takvim_etkinlikleri WHERE kaynak = ?",
+                               (_kaynak_adi(a, sira),))
+            conn.commit()
+            adresler = [a for a in adresler if not _google_ics_mi(a)]
+
+    toplam, hatalar = (ics_senkronize(cursor, conn, adresler) if adresler else (0, []))
+    if google:
+        try:
+            toplam += google_senkronize(cursor, conn)
+        except GoogleTakvimHatasi as e:
+            hatalar.append(f"Google Takvim: {e}")
+        except Exception as e:
+            hatalar.append(f"Google Takvim: {type(e).__name__}")
+    return toplam, hatalar
+
+
+def dis_takvim_var_mi() -> bool:
+    return bool(ics_kaynaklari()) or gtakvim.bagli_mi()
+
+
+# ---------------------------------------------------------------------------
 # ICS DIŞA AKTARIM
 # ---------------------------------------------------------------------------
 def _ics_kacir(metin: str) -> str:
@@ -947,6 +1084,10 @@ _DISA_AKTAR_RE = re.compile(r'takvim\w*\s+(disa aktar|disari aktar|ics|disa ver|
 # "takvimden 1 numaralı etkinliği sil" gibi araya kelime giren doğal cümleleri
 # kaçırıyordu. Bu katman yalnızca CALENDAR niyetinde çalıştığı için fiil +
 # numaranın aynı cümlede olması yeterli ve güvenli.
+# "google takvimi bağla" / "google takvim bağlantısını kes"
+_GOOGLE_KES_RE = re.compile(r'\bgoogle\w*\b.*\btakvim\w*\b.*\b(baglanti\w*\s+kes|bagini\s+kopar|'
+                            r'cikis\s+yap|baglantiyi\s+kaldir)')
+_GOOGLE_BAGLA_RE = re.compile(r'^(?=.*\bgoogle\w*\b)(?=.*\btakvim\w*\b).*\bbagla(n|nsin)?\b')
 _SIL_FIILI = re.compile(r'\b(sil|kaldir|iptal)\w*\b')
 _NUMARA_RE = re.compile(r'#?(\d{1,4})\b')
 _EKLE_FIILI = re.compile(r'\b(ekle|kaydet|koy|olustur|gir|yaz)\b')
@@ -1063,6 +1204,39 @@ def _baslik_temizle(ham: str, temizlenecek) -> str:
     return metin
 
 
+def _notlu(not_, metin: str) -> str:
+    return f"{not_}\n{metin}" if not_ else metin
+
+
+GOOGLE_KURULUM_REHBERI = (
+    "🔑 **Google Takvim'i bağlamak için bir kerelik kurulum:**\n"
+    "1. console.cloud.google.com → yeni proje → **Google Calendar API**'yi etkinleştir\n"
+    "2. *OAuth izin ekranı*: tür **Harici**, kendi Gmail adresini **test kullanıcısı** ekle\n"
+    "3. *Kimlik bilgileri* → OAuth istemci kimliği → tür **Masaüstü uygulaması** → JSON'u indir\n"
+    "4. Dosyayı şu adla kaydet:\n`{yol}`\n"
+    "5. Sonra bana tekrar: `google takvimi bağla`"
+)
+
+
+def _google_bagla(cursor, conn) -> str:
+    """Kurulum yoksa rehber verir; varsa tarayıcıda izin akışını başlatır."""
+    if not gtakvim.kurulum_var_mi():
+        return GOOGLE_KURULUM_REHBERI.format(yol=gtakvim._istemci_yolu())
+    try:
+        cevap = gtakvim.baglan()
+    except GoogleTakvimHatasi as e:
+        return f"⚠️ Google Takvim bağlanamadı: {e}"
+    except Exception as e:
+        return f"⚠️ Google Takvim bağlanamadı: {type(e).__name__}"
+    if cursor is not None and conn is not None:
+        try:
+            sayi = google_senkronize(cursor, conn)
+            cevap += f" {sayi} etkinlik alındı."
+        except Exception as e:
+            cevap += f" (İlk senkron başarısız: {e})"
+    return cevap + "\nArtık `yarın 15:00 toplantı ekle` dediğinde Google Takvim'e yazarım."
+
+
 def takvim_komutu_algila(mesaj: str, cursor=None, conn=None, now: datetime = None):
     """
     Takvim komutunu çalıştırır. Dönen: (işlendi_mi, yanıt)
@@ -1075,17 +1249,25 @@ def takvim_komutu_algila(mesaj: str, cursor=None, conn=None, now: datetime = Non
     if not s or cursor is None:
         return False, None
 
+    # 0) GOOGLE BAĞLANTISI
+    if _GOOGLE_KES_RE.search(s):
+        return True, gtakvim.baglantiyi_kes()
+    if _GOOGLE_BAGLA_RE.search(s):
+        return True, _google_bagla(cursor, conn)
+
     # 1) SENKRON
     if _SENKRON_RE.search(s):
+        if not dis_takvim_var_mi():
+            return True, ("📅 Bağlı bir dış takvim yok.\n\n"
+                          "• İki yönlü (Ultron Google'a da yazar): "
+                          "`google takvimi bağla`\n"
+                          "• Yalnız okuma: Google Takvim → Ayarlar → *Takvimi entegre et* → "
+                          "**Gizli iCal adresi**'ni Ultron Ayarlar'daki "
+                          "`takvim_ics_url` alanına yapıştır.")
         try:
-            sayi, hatalar = ics_senkronize(cursor, conn)
+            sayi, hatalar = dis_takvimleri_senkronize(cursor, conn)
         except Exception as e:
             return True, f"⚠️ Takvim senkronu başarısız: {type(e).__name__}"
-        if not sayi and not hatalar:
-            return True, ("📅 Bağlı bir dış takvim yok.\n\n"
-                          "Google Takvim → Ayarlar → *Takvimi entegre et* → "
-                          "**Gizli iCal adresi**'ni kopyala, Ultron Ayarlar'daki "
-                          "`takvim_ics_url` alanına yapıştır.")
         mesaj_metni = f"🔄 **Takvim senkronize edildi** — {sayi} etkinlik alındı."
         if hatalar:
             mesaj_metni += "\n⚠️ Ulaşılamayan kaynak: " + ", ".join(hatalar)
@@ -1111,10 +1293,11 @@ def takvim_komutu_algila(mesaj: str, cursor=None, conn=None, now: datetime = Non
 
     # 4) SONRAKİ ETKİNLİK
     if _SONRAKI_RE.search(s):
+        not_ = google_tazele(cursor, conn)
         satir = sonraki_etkinlik(cursor, now)
         if not satir:
-            return True, "📅 Önünde kayıtlı bir etkinlik yok."
-        return True, etkinlikleri_bicimle([satir], "Sıradaki etkinlik", now)
+            return True, _notlu(not_, "📅 Önünde kayıtlı bir etkinlik yok.")
+        return True, _notlu(not_, etkinlikleri_bicimle([satir], "Sıradaki etkinlik", now))
 
     # 5) EKLEME
     ekleme_isteniyor = bool(_EKLE_FIILI.search(s)) or bool(
@@ -1146,14 +1329,41 @@ def takvim_komutu_algila(mesaj: str, cursor=None, conn=None, now: datetime = Non
             return True, ("📅 Etkinliğin adını anlayamadım.\n"
                           "Örnek: `takvime cuma 15:00 Ahmet ile toplantı ekle`")
 
+        # Google bağlıysa ÖNCE oraya yazılır; yerel satır onun kopyasıdır
+        # (kaynak='google', dis_uid=Google id) → brifing hemen görür, sonraki
+        # senkron aynı satırı ezer, çift kayıt oluşmaz.
+        google_hatasi = None
+        kaynak, dis_uid = KAYNAK_YEREL, None
+        if gtakvim.bagli_mi():
+            try:
+                olay = gtakvim.etkinlik_olustur(baslik, cozum['baslangic'],
+                                                bitis=cozum['bitis'],
+                                                tum_gun=cozum['tum_gun'])
+                kaynak, dis_uid = KAYNAK_GOOGLE, olay['id']
+            except GoogleTakvimHatasi as e:
+                google_hatasi = str(e)
+            except Exception as e:
+                google_hatasi = type(e).__name__
+
         _eid, hatirlatma = etkinlik_ekle(
             cursor, conn, baslik, cozum['baslangic'],
-            bitis=cozum['bitis'], tum_gun=cozum['tum_gun'])
+            bitis=cozum['bitis'], tum_gun=cozum['tum_gun'],
+            kaynak=kaynak, dis_uid=dis_uid)
 
         ne_zaman = _gun_etiketi(cozum['baslangic'].date(), now)
         if not cozum['tum_gun']:
             ne_zaman += f" saat {cozum['baslangic']:%H:%M}"
-        cevap = f"📅 **Takvime eklendi:** {baslik}\n🕐 {ne_zaman}"
+        if kaynak == KAYNAK_GOOGLE:
+            cevap = f"📅 **Google Takvim'e eklendi:** {baslik}\n🕐 {ne_zaman}"
+        elif google_hatasi:
+            # SESSİZ OLAMAZ: kullanıcı telefonundaki Google Takvim'de arayıp
+            # bulamayacak — nedenini şimdi bilmeli.
+            cevap = (f"📅 **Takvime eklendi (yalnız Ultron'da):** {baslik}\n🕐 {ne_zaman}\n"
+                     f"⚠️ Google Takvim'e yazılamadı: {google_hatasi}")
+        else:
+            cevap = f"📅 **Takvime eklendi:** {baslik}\n🕐 {ne_zaman}"
+            if gtakvim.kurulum_var_mi():
+                cevap += "\nℹ️ Google Takvim bağlı değil, yalnız Ultron'a yazdım: `google takvimi bağla`"
         if hatirlatma:
             cevap += "\n🔔 Etkinlikten önce hatırlatacağım."
         return True, cevap
@@ -1162,11 +1372,12 @@ def takvim_komutu_algila(mesaj: str, cursor=None, conn=None, now: datetime = Non
     if any(k in s for k in _TAKVIM_KELIMELERI) or _GUNDEM_SORUSU.search(s) or \
             any(k in s for k in _ETKINLIK_KELIMELERI):
         bas, son, etiket = aralik_coz(ham, now)
+        not_ = google_tazele(cursor, conn)
         satirlar = etkinlikleri_getir(cursor, bas, son)
         if not satirlar:
-            return True, (f"📅 **{etiket}** — kayıtlı etkinlik yok. 🎉\n\n"
-                          f"Eklemek için: `takvime yarın 14:00 toplantı ekle`")
-        return True, etkinlikleri_bicimle(satirlar, etiket, now)
+            return True, _notlu(not_, f"📅 **{etiket}** — kayıtlı etkinlik yok. 🎉\n\n"
+                                      f"Eklemek için: `takvime yarın 14:00 toplantı ekle`")
+        return True, _notlu(not_, etkinlikleri_bicimle(satirlar, etiket, now))
 
     return False, None
 

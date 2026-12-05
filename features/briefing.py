@@ -309,8 +309,12 @@ def _bugunku_etkinlikler(cursor):
     if cursor is None:
         return "📅 **Bugünkü etkinlikler:** —"
     try:
-        from features.calendar_tools import gun_ozeti
-        return gun_ozeti(cursor, 0) or "📅 **Bugünkü etkinlikler:** Takvim boş. 🎉"
+        from features.calendar_tools import gun_ozeti, google_tazele
+        # Google bağlıysa brifingden hemen önce tazelenir: 30 dk'lık arka plan
+        # senkronunu beklerse sabah eklenen toplantı brifingde görünmez.
+        not_ = google_tazele(cursor)
+        ozet = gun_ozeti(cursor, 0) or "📅 **Bugünkü etkinlikler:** Takvim boş. 🎉"
+        return f"{ozet}\n{not_.rstrip(':')}" if not_ else ozet
     except Exception as e:
         print(f"[Ultron Takvim] Brifing bölümü atlandı: {e}")
         return "📅 **Bugünkü etkinlikler:** okunamadı."

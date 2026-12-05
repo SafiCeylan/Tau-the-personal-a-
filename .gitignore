@@ -28,6 +28,9 @@ config.json
 user_data.json
 app_cache.json
 capability_cache.json
+# Google Takvim OAuth istemcisi + yenileme token'ı (takvime yazma yetkisi)
+google_client_secret.json
+google_token.json
 models/
 bilgiler.db
 ffplay.exe

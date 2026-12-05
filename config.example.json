@@ -32,5 +32,6 @@
   "reminder_lead_minutes": 10,
   "webhook_enabled": false,
   "webhook_port": 8899,
-  "webhook_token": ""
+  "webhook_token": "",
+  "google_takvim_id": "primary"
 }
