@@ -372,7 +372,8 @@ hava durumu nasıl                         ← bugün + yarın + ertesi gün
 dolar kaç / euro kaç
 atatürk kimdir                            ← Wikipedia
 teknoloji haberleri                       ← Google News
-sabah brifingi                            ← hava + döviz + hatırlatmalar
+sabah brifingi                            ← hava + döviz + takvim + hatırlatmalar
+                                            + 📬 okunmamış önemli mailler (Gmail ayarlıysa)
 akşam raporu                              ← gün özeti + yarının işleri
 haftalık analiz raporu
 ```
