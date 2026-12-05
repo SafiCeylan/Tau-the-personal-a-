@@ -142,6 +142,13 @@ YONLENDIRME_TABLOSU = [
     # SYSTEM_CONTROL'e düşüyor ve mesaj hiç gönderilmiyordu.
     ("seyit e whatssapptan naber diye mesaj gönder", "WHATSAPP_MESSAGE"),
     ("seyit e whatsapptan naber diye mesaj gönder", "WHATSAPP_MESSAGE"),
+
+    # 📅 Google Takvim (iki yönlü) — bağlama komutları takvim niyetine gitmeli,
+    # "google" kelimesi web aramasına kaçmamalı.
+    ("yarın 3'te toplantı ekle", "CALENDAR"),
+    ("google takvimi bağla", "CALENDAR"),
+    ("takvimi google a bağla", "CALENDAR"),
+    ("google takvim bağlantısını kes", "CALENDAR"),
 ]
 
 

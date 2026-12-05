@@ -138,6 +138,19 @@ class _SahteRequests:
         CAGRI_KAYDI.append(("requests.get", url))
         raise RuntimeError("Zırh: test sırasında ağ çağrısı engellendi")
 
+    @staticmethod
+    def post(url, *args, **kwargs):
+        CAGRI_KAYDI.append(("requests.post", url))
+        raise RuntimeError("Zırh: test sırasında ağ çağrısı engellendi")
+
+    @staticmethod
+    def request(method, url, *args, **kwargs):
+        CAGRI_KAYDI.append((f"requests.{method.lower()}", url))
+        raise RuntimeError("Zırh: test sırasında ağ çağrısı engellendi")
+
+    class RequestException(Exception):
+        pass
+
 
 # ---------------------------------------------------------------------------
 # Kurulum / söküm
@@ -231,6 +244,20 @@ def guvenlik_zirhi_kur():
             lambda _now=None: _gecici_veri_dosyasi('ultron_takvim.ics')))
     except Exception as e:
         print(f"[Zırh] calendar_tools yamalanamadı: {e}")
+
+    # 📅 GOOGLE TAKVİM — kullanıcının makinesinde Google bağlıysa, zırhsız bir
+    # test GERÇEK takvimine "toplantı" etkinliği YAZAR. İstemci/token dosyaları
+    # geçici dizine yönlenir (gerçek token okunmaz) ve HTTP kapanır.
+    try:
+        from features import google_calendar as _gc
+        hedefler.append(mock.patch.object(
+            _gc, '_istemci_yolu',
+            lambda: _gecici_veri_dosyasi('google_client_secret.json')))
+        hedefler.append(mock.patch.object(
+            _gc, '_token_yolu', lambda: _gecici_veri_dosyasi('google_token.json')))
+        hedefler.append(mock.patch.object(_gc, 'requests', _SahteRequests()))
+    except Exception as e:
+        print(f"[Zırh] google_calendar yamalanamadı: {e}")
 
     for _modul_adi in ('suggestions', 'custom_shortcuts'):
         try:

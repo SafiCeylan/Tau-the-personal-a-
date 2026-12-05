@@ -102,6 +102,8 @@ features/
   background_apps.py         📱 Arka plan uygulama listesi + numarayla/isimle kapatma.
                              Katil SADECE açık kapatma komutuyla çalışır (tuzaklara bak)
   screen_watcher.py          👁️ Ekranda metin belirince/kaybolunca uyarır (OCR + pencere başlığı)
+  google_calendar.py         📅 Google Takvim API (iki yönlü, kütüphanesiz): OAuth loopback+PKCE,
+                             ekle/listele/sil. Token `%APPDATA%\ULTRON\google_token.json` (SIR)
   finance_tracker.py         💰 Harcama kaydı + bütçe özeti. Para KURUŞ (INTEGER) saklanır,
                              Türkçe binlik ayracı özel ayrıştırılır (tuzaklara bak)
   proactive_events.py        🔔 Yaklaşan takvim etkinliği + mola uyarısı. `_autonomous_tick`'ten
@@ -196,7 +198,8 @@ tests/test_olu_referans.py   AST ile sınıfta TANIMSIZ `self._x` çağrıların
 `webhook_enabled` / `webhook_port` / `webhook_token` ·
 `ajan_modu` (kapali|yerel|hibrit, vars. **kapali**) · `ajan_max_adim` (5) ·
 `claude_api_key` (boşsa `ANTHROPIC_API_KEY`) · `claude_model` (vars. `claude-opus-5-5`) ·
-`claude_effort` (vars. `low` — gecikme) · `ajan_num_ctx` (8192) · `ajan_zaman_asimi` (90 sn)
+`claude_effort` (vars. `low` — gecikme) · `ajan_num_ctx` (8192) · `ajan_zaman_asimi` (90 sn) ·
+`google_takvim_id` (vars. `primary`) · `takvim_ics_url` · `takvim_hatirlatma_dk` (15)
 
 Git izlemesinde OLMAYAN dosyalar: `config.json`, `user_data.json`, `app_cache.json`,
 `capability_cache.json`, `bilgiler.db`, `models/` (Vosk TR modeli ~50MB), `dist/`, `build/`.
@@ -309,6 +312,10 @@ Git izlemesinde OLMAYAN dosyalar: `config.json`, `user_data.json`, `app_cache.js
 | **Buluta ekran/pano/dosya içeriği gitmez** | Hibrit modda `BULUTA_KAPALI` araçları (ekrani_oku, pano_isle, dosya_oku, ekranda_sec/tikla, ekran_takip) Claude'a HİÇ verilmez — OCR içeriğinin Gemini'ye gitmemesi kuralının ajan karşılığı. Kullanıcı bunları isterse komut zaten regex yolunda yerelde karşılanır. |
 | **Claude (Opus 5.5) istek kuralları** | Zorlanmış `tool_choice` (any/tool) **400** döner — kullanılmaz. Düşünme kapatılamaz; hız için `effort: low`. Asistan içeriği (thinking blokları dahil) OLDUĞU GİBİ geri eklenir, konuşma yalnız sona eklenir (bloklar konuşmaya bağlı). Sistem talimatı bayt bayt sabit — saat/hafıza KULLANICI mesajında (önbellek). Reddetme için `fallbacks: "default"` açık. |
 | **Ollama araç şeması bağlamı taşırır** | ~38 araç şeması ≈4k token; varsayılan bağlam penceresinde Ollama BAŞTAN keser ve sistem talimatı sessizce kaybolur. Ajan isteği `num_ctx` 8192 gönderir. |
+| **Google'a yazılamayan etkinlik sessiz kalamaz** | Google bağlıyken ekleme önce Google'a gider; başarısızsa yerele `kaynak='yerel'` yazılır ve cevap "yalnız Ultron'da … Google'a yazılamadı" der. Kullanıcı telefonundaki Google Takvim'de arayacak — "eklendi" deyip susmak bulunamayan bir toplantı demektir. Google satırı silinirken önce Google, SONRA yerel: Google reddederse yerel satır kalır. |
+| **Google API + Google ICS = çift etkinlik** | Google API bağlıyken `calendar.google.com` ICS adresi senkronda ATLANIR ve eski satırları silinir. Yoksa brifingde her toplantı iki kez görünür. |
+| **Zırh Google Takvim'i de korur** | `tests/safety.py` `google_calendar._istemci_yolu/_token_yolu`'nu geçici dizine çevirir, `requests`'i keser. Zırhsız test, Google bağlı makinede kullanıcının GERÇEK takvimine "toplantı" yazar. |
+| **Takvimde çıplak "3'te" = 15:00** | `reminders._saat_ayikla` "3'te"yi 03:00 okur. Takvim (yalnız takvim) dakikasız 1–7 arası saate +12 ekler; "sabah/gece/erken/öğle" ya da `07:00` varsa dokunmaz. Hatırlatma ayrıştırıcısı DEĞİŞMEDİ. |
 | **QtWebEngineWidgets QApplication'dan ÖNCE** | `ui.tau_window` import eden test modülleri, başka modül QApplication'ı önceden kurduysa toplanamıyor. `tests/conftest.py` WebEngine'i her şeyden önce yükler; `unittest` ile tek modül koşarken diye modülün başında da import edilir. |
 
 ---
@@ -329,6 +336,16 @@ Git izlemesinde OLMAYAN dosyalar: `config.json`, `user_data.json`, `app_cache.js
 ---
 
 ## 📊 Durum (son güncelleme: 15 Eki 2026 — Faz 0 canlı hatalar + Faz 1 ajan çekirdeği, commit EDİLMEDİ)
+
+### 📅 5 Ara — Google Takvim iki yönlü (bulut oturumu, PR olarak)
+`features/google_calendar.py`: "yarın 3'te toplantı ekle" Google Takvim'e yazar, listeleme/
+brifing Google'dan tazeler, Google kaynaklı etkinlik Google'dan silinir. Kütüphanesiz (saf
+`requests`), OAuth masaüstü akışı (loopback + PKCE), kapsam `calendar.events`. Kurulum
+kullanıcıda: Google Cloud'da Masaüstü OAuth istemcisi → `%APPDATA%\ULTRON\google_client_secret.json`
+→ `google takvimi bağla`. `tests/test_google_calendar.py` (28). ⚠️ **Gerçek Google hesabıyla
+canlıda DENENMEDİ** (bulutta Windows/hesap yok). OAuth uygulaması "Test" modundaysa Google
+yenileme token'ını 7 günde düşürür → kullanıcı haftada bir `google takvimi bağla` demek
+zorunda kalır; kalıcı çözüm uygulamayı "Üretim"e almak (doğrulama istemez, uyarı ekranı çıkar).
 
 ### 🤖 15 Eki — "Ultron'u tam asistana çevireceğiz": analiz → Faz 0 → Faz 1
 Analiz canlı arşivden yapıldı (`ogrenme.db`, 1.902 tur): en çok kullanılanlar uygulama

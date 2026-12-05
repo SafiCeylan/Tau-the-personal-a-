@@ -1848,7 +1848,7 @@ class TauMainWindow(QMainWindow):
 
     def check_calendar_sync(self):
         """
-        📅 Bağlı dış takvimi (ICS) 30 dakikada bir tazeler.
+        📅 Bağlı dış takvimi (ICS + Google Takvim API) 30 dakikada bir tazeler.
 
         Ağ çağrısı arka plandadır — senkron UI thread'inde yapılırsa yavaş bir
         ICS sunucusu tüm pencereyi dondurur.
@@ -1857,8 +1857,8 @@ class TauMainWindow(QMainWindow):
             return
         try:
             from features import calendar_tools
-            if not calendar_tools.ics_kaynaklari():
-                return   # bağlı dış takvim yok — boşuna dönme
+            if not calendar_tools.dis_takvim_var_mi():
+                return   # bağlı dış takvim (ICS / Google) yok — boşuna dönme
         except Exception as e:
             print(f"[Takvim] Kaynak listesi okunamadı: {e}")
             return
@@ -1879,7 +1879,7 @@ class TauMainWindow(QMainWindow):
             import sqlite3
             conn = sqlite3.connect(db_yolu)
             try:
-                return calendar_tools.ics_senkronize(conn.cursor(), conn)
+                return calendar_tools.dis_takvimleri_senkronize(conn.cursor(), conn)
             finally:
                 conn.close()
 
