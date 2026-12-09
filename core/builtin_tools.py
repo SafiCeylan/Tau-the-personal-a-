@@ -453,10 +453,16 @@ def medya_derin_arac(metin="", **_):
 def uygulama_calistir(metin="", uygulama=None, sarki=None, kanal="desktop", **_):
     from core import world_state
     # Planner/LLM kanonik parametre verdiyse regex'in anlayacağı komuta çevir.
+    from features.actions.system_control import kapatma_istegi_var
+    kapat = False
     if sarki:
         komut = f"{sarki} çal"
     elif uygulama:
-        komut = f"{uygulama} aç"
+        # LLM yalnız uygulama ADINI döndürür; fiil kullanıcının cümlesinden
+        # okunur. Eskiden hep "aç" kuruluyordu → "Zen'i kapatır mısın" sesli
+        # komutu bir uygulamayı BAŞLATTI (2 Kas, Canlı Konuş).
+        kapat = kapatma_istegi_var(metin)
+        komut = f"{uygulama} {'kapat' if kapat else 'aç'}"
     else:
         komut = metin
 
@@ -469,6 +475,12 @@ def uygulama_calistir(metin="", uygulama=None, sarki=None, kanal="desktop", **_)
         # Sabit `time.sleep(1.2)` yerine yoklama: pencere belirir belirmez döner.
         # Ölçüm (15 Eyl): "chrome aç" 1212 ms sürüyordu, 1200 ms'i bu uykuydu.
         world_state.pencere_degisimini_bekle(onceki_pencereler, tavan_sn=1.2)
+    if not islendi and kapat:
+        # Kapatılacak uygulama tanınmadı. LLM'e düşürmek "kapattım" diye
+        # uydurması demek — ne olduğunu açıkça söyle.
+        return AracSonuc.ok(f"⚠️ '{uygulama}' adlı açık bir uygulama tanıyamadım, "
+                            f"hiçbir şeyi kapatmadım. Adını tekrar söyler misin?",
+                            hata_tipi="uygulama_bulunamadi")
     return AracSonuc.ok(cevap) if islendi else AracSonuc.islenmedi()
 
 

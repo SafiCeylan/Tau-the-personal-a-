@@ -17,6 +17,7 @@ from features.actions.system_control import (
     sistem_komutu_algila, sistem_durumu_raporu, sarki_otomatik_baslat,
     medya_kontrol, medya_komutu_algila,
     pencere_listeleme_niyeti_mi, pencere_odak_niyeti_mi,
+    kibar_emri_sadelestir as _kibar_emri_sadelestir,
 )
 from features.web_search import canli_web_ara, web_arama_niyeti_algila
 from features.file_reader import dosya_oku_ve_analiz_et, dosya_okuma_niyeti_algila
@@ -398,7 +399,10 @@ class IntentAnalyzerLayer:
         # kelimeler SYSTEM_CONTROL'ü YANLIŞLIKLA tetiklemesin. Aksi halde bu komutlar
         # yanlış güvenlik skoru + yanlış onay kartı üretiyordu.
         elif any(k in msg for k in ["sistem", "donanım", "ram", "cpu", "arka plan", "arka planda", "neler açık", "çalışan uygulamalar"]) or \
-                re.search(r'\b(kapat|başlat|çalıştır|aç|kilitle|uykuya|uyut|sonlandır)\b', msg):
+                re.search(r'\b(kapat|başlat|çalıştır|aç|kilitle|uykuya|uyut|sonlandır)\b',
+                          _kibar_emri_sadelestir(msg)):
+            # Kibar emir ("Zen'i kapatır mısın") de çıplak fiil gibi tanınır —
+            # yoksa LLM'e düşüp "aç" komutuna dönüşüyordu (system_control notu).
             ctx.intent = "SYSTEM_CONTROL"
             ctx.confidence = 0.85
         else:

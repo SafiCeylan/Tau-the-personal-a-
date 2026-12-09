@@ -320,6 +320,7 @@ Git izlemesinde OLMAYAN dosyalar: `config.json`, `user_data.json`, `app_cache.js
 | **Claude (Opus 5.5) istek kuralları** | Zorlanmış `tool_choice` (any/tool) **400** döner — kullanılmaz. Düşünme kapatılamaz; hız için `effort: low`. Asistan içeriği (thinking blokları dahil) OLDUĞU GİBİ geri eklenir, konuşma yalnız sona eklenir (bloklar konuşmaya bağlı). Sistem talimatı bayt bayt sabit — saat/hafıza KULLANICI mesajında (önbellek). Reddetme için `fallbacks: "default"` açık. |
 | **Ollama araç şeması bağlamı taşırır** | ~38 araç şeması ≈4k token; varsayılan bağlam penceresinde Ollama BAŞTAN keser ve sistem talimatı sessizce kaybolur. Ajan isteği `num_ctx` 8192 gönderir. |
 | **QtWebEngineWidgets QApplication'dan ÖNCE** | `ui.tau_window` import eden test modülleri, başka modül QApplication'ı önceden kurduysa toplanamıyor. `tests/conftest.py` WebEngine'i her şeyden önce yükler; `unittest` ile tek modül koşarken diye modülün başında da import edilir. |
+| **Kibar sesli emir LLM'e düşerse ters iş yapar** | Söylerken emir kibar gelir ("Zen'i kapatır mısın", "chrome'u açar mısın"); niyet regex'i yalnız çıplak `kapat`/`aç` tanıyordu → cümle LLM'e düştü, LLM yalnız uygulama ADI döndürdü, `uygulama_calistir` komutu hep "X aç" kurdu. Canlı Konuş'ta (2 Kas) "bilgisayardan Zen'i kapatır mısın" → **Bilgisayar uygulaması BAŞLATILDI**. Artık `system_control.kibar_emri_sadelestir` kibar biçimi çıplak fiile indirir (niyet + araç), LLM yolunda fiil kullanıcının cümlesinden okunur, kapatma fiilli cümle HİÇBİR koşulda uygulama açmaz, tanınmayan uygulamada "hiçbir şeyi kapatmadım" denir. Kalıpları AÇIK yaz: çıplak `aç\w*` "açıkla/açığını" yakalar. `tests/test_kibar_emir.py` + yönlendirme tablosu kilitler. |
 
 ---
 
@@ -339,6 +340,12 @@ Git izlemesinde OLMAYAN dosyalar: `config.json`, `user_data.json`, `app_cache.js
 ---
 
 ## 📊 Durum (son güncelleme: 4 Kas 2026 — Çekirdek Ayarları sıfırdan; exe derlendi 4 Kas 21:34)
+
+### 🎙️ 10 Ara — Sesle yönetim: kibar emir "kapat"ı "aç"a çeviriyordu
+Ses durumunun dökümü: config'te `wake_enabled`/`tts_enabled` KAPALI (masaüstünde "Hey Ultron" ve sesli cevap yok);
+arşivde son tur 13 Kas, Canlı Konuş'ta yalnız 5 tur (2 Kas). O 5 turun ikisi yanlış eylemdi:
+"bilgisayardan düzeni (Zen'i) kapatır mısın" → Bilgisayar uygulaması açıldı; "…iş kuruş grubu" (bozuk STT) → döviz.
+İlki düzeltildi (tuzaklar tablosu, "Kibar sesli emir"). **1128 test yeşil.** ⚠️ exe derlenmedi, canlıda denenmedi.
 
 ### ⚙️ 4 Kas — Çekirdek Ayarları ekranı sıfırdan (bölümler + arama)
 Kullanıcı: "ayarlar ekranını sıfırdan yaz, parça parça alanlara böl, istediğim şeyi tek

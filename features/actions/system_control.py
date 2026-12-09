@@ -475,6 +475,46 @@ def _kelime_var(mesaj: str, kelimeler) -> bool:
     return any(re.search(r'\b' + re.escape(k) + r'\b', mesaj) for k in kelimeler)
 
 
+# 🎙️ KONUŞMA DİLİNDE EMİR KİBAR GELİR. Yazarken "zen kapat" denir, söylerken
+#    "Zen'i kapatır mısın". Niyet regex'i yalnız çıplak fiili (`\bkapat\b`)
+#    tanıyordu; kibar cümle LLM niyet çözücüye düşüyor, o da yalnız uygulama
+#    ADINI döndürdüğü için araç komutu "X aç" diye kuruyordu. Canlı ölçüm
+#    (2 Kas, Canlı Konuş): "bilgisayardan Zen'i kapatır mısın" → **"Bilgisayar"
+#    uygulaması başlatıldı** — kapat dendi, açıldı.
+#    Kalıplar AÇIK yazılır (çıplak `aç\w*` "açıkla"/"açığını" yakalar).
+_MISIN = r'm[ıi]s[ıi]n(?:[ıi]z)?'
+_KIBAR_EMIRLER = [
+    (re.compile(r'\bkapat(?:[ıi]r\s+' + _MISIN + r'|abilir\s+' + _MISIN +
+                r'|sana|[ıi]ver|[ıi]n(?:[ıi]z)?)\b'), 'kapat'),
+    (re.compile(r'\bkapa(?:r\s+' + _MISIN + r'|sana)?\b'), 'kapat'),
+    (re.compile(r'\baç(?:ar\s+' + _MISIN + r'|abilir\s+' + _MISIN +
+                r'|sana|[ıi]ver|[ıi]n(?:[ıi]z)?)\b'), 'aç'),
+    (re.compile(r'\bbaşlat(?:[ıi]r\s+' + _MISIN + r'|abilir\s+' + _MISIN +
+                r'|sana|[ıi]n(?:[ıi]z)?)\b'), 'başlat'),
+    (re.compile(r'\bçalıştır(?:[ıi]r\s+' + _MISIN + r'|abilir\s+' + _MISIN +
+                r'|sana|[ıi]n(?:[ıi]z)?)\b'), 'çalıştır'),
+    (re.compile(r'\bkilitle(?:r\s+' + _MISIN + r'|yebilir\s+' + _MISIN +
+                r'|sene|y?in(?:iz)?)\b'), 'kilitle'),
+]
+_KAPATMA_FIILI = re.compile(r'\b(kapat\w*|kapa|kapar|sonlandır\w*)\b')
+
+
+def kibar_emri_sadelestir(metin: str) -> str:
+    """"Zen'i kapatır mısın lütfen" → "zen'i kapat". Yalnız aç/kapat/başlat/
+    çalıştır fiillerine dokunur; cümlenin geri kalanı aynen kalır."""
+    m = (metin or '').lower()
+    for desen, fiil in _KIBAR_EMIRLER:
+        m = desen.sub(fiil, m)
+    m = re.sub(r'\s*\blütfen\b\s*', ' ', m)
+    return re.sub(r'\s+', ' ', m).strip()
+
+
+def kapatma_istegi_var(metin: str) -> bool:
+    """Cümlede kapatma fiili var mı (çekimli biçimler dahil)? Varsa o cümle
+    HİÇBİR koşulda uygulama AÇMAZ."""
+    return bool(_KAPATMA_FIILI.search((metin or '').lower()))
+
+
 def sistem_komutu_algila(mesaj: str, kanal: str = "desktop"):
     """
     Mesaj içerisindeki Windows sistem komutlarını algılar ve çalıştırır.
@@ -501,7 +541,7 @@ def sistem_komutu_algila(mesaj: str, kanal: str = "desktop"):
     except Exception as e:
         print(f"[Ultron Email] Komut işlenirken hata: {e}")
 
-    mesaj = mesaj.lower().strip()
+    mesaj = kibar_emri_sadelestir(mesaj)
     is_windows = sys.platform == 'win32' or os.name == 'nt'
 
     # Yazım Hatalarını Otomatik Düzelt (chorome -> chrome, spotifi -> spotify, yao -> yap vb.)
@@ -625,11 +665,14 @@ def sistem_komutu_algila(mesaj: str, kanal: str = "desktop"):
             return basarili, cevap
 
     # 6. Evrensel Uygulama Açma / Başlatma (Zen, Claude, VS Code, Discord, Chrome, Spotify vb.)
-    if any(k in mesaj for k in ["aç", "başlat", "çalıştır"]):
+    #    Kapatma fiili taşıyan cümle buraya HİÇ girmez: "açık olan X'i kapat"
+    #    içinde "aç" geçiyor, tanınmayan X'i açmaya kalkıyordu.
+    if any(k in mesaj for k in ["aç", "başlat", "çalıştır"]) and not kapatma_istegi_var(mesaj):
         app_name = mesaj
         for kw in ["aç", "başlat", "çalıştır", "uygulamasını", "uygulaması"]:
             app_name = app_name.replace(kw, "")
-        app_name = app_name.strip()
+        # Türkçe hâl eki: "chrome'u" → "chrome"
+        app_name = re.sub(r"['’]\w*", "", app_name).strip()
         if app_name:
             success, resp = uyg_bul_ve_ac(app_name)
             if success:

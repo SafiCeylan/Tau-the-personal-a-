@@ -142,6 +142,21 @@ YONLENDIRME_TABLOSU = [
     # SYSTEM_CONTROL'e düşüyor ve mesaj hiç gönderilmiyordu.
     ("seyit e whatssapptan naber diye mesaj gönder", "WHATSAPP_MESSAGE"),
     ("seyit e whatsapptan naber diye mesaj gönder", "WHATSAPP_MESSAGE"),
+    # 🎙️ Konuşma dilindeki kibar emir. LLM'e düşünce "X aç"a dönüşüyordu:
+    # "bilgisayardan Zen'i kapatır mısın" → Bilgisayar uygulaması BAŞLATILDI.
+    ("zen'i kapatır mısın", "SYSTEM_CONTROL"),
+    ("bilgisayardan düzeni kapatır mısın", "SYSTEM_CONTROL"),
+    ("chrome'u kapatsana", "SYSTEM_CONTROL"),
+    ("discord'u kapatır mısınız", "SYSTEM_CONTROL"),
+    ("chrome'u açar mısın lütfen", "SYSTEM_CONTROL"),
+    ("not defterini açabilir misin", "SYSTEM_CONTROL"),
+    ("ekranı kilitler misin", "SYSTEM_CONTROL"),
+    ("müziği açar mısın", "MEDIA_CONTROL"),
+    ("sesi açar mısın", "SET_VOLUME"),
+    # ...ama "aç" ile başlayan başka kelimeler emir değildir
+    ("bunu açıklar mısın", "GENERAL_CONVERSATION"),
+    ("neler yapabilirsin", "GENERAL_CONVERSATION"),
+    ("bir açığını buluruz", "GENERAL_CONVERSATION"),
 ]
 
 
