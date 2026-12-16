@@ -88,11 +88,8 @@ PROVIDER_LABELS = {
 
 # Bekleyen güvenlik onayı SADECE bu mesajlarla (tam eşleşme) onaylanabilir.
 # Substring eşleşmesi ("tamam kanka başka şey soracağım" gibi) kabul edilmez.
-CONFIRM_PHRASES = {
-    "onaylıyorum", "onayliyorum", "onayla", "evet", "evet onaylıyorum", "çalıştır", "tamam",
-    "izin veriyorum", "izin verdim", "izin ver", "kabul", "kabul ediyorum", "ok", "okay",
-    "peki", "olur", "devam", "başlat", "baslat"
-}
+# Onay/ret sözleri tek yerde: features/sesli_onay.py (sesle ve yazıyla aynı kural)
+from features.sesli_onay import ONAY_SOZLERI as CONFIRM_PHRASES
 
 # Onay kartı bu süre içinde yanıtlanmazsa bekleyen komut otomatik iptal edilir (ms)
 CONFIRMATION_TIMEOUT_MS = 60_000
@@ -1540,7 +1537,7 @@ class TauMainWindow(QMainWindow):
         if speak:
             self._speak(text)
 
-    def _speak(self, text: str):
+    def _speak(self, text: str, sonra=None):
         """TTS açıksa cevabı arka planda seslendirir (UI bloklamaz).
         Konuşma sırasında wake word duraklatılır — Ultron kendi sesindeki
         'Ultron' kelimesiyle kendini uyandırmasın."""
@@ -1549,6 +1546,8 @@ class TauMainWindow(QMainWindow):
             # tetiği YALNIZ konuşma bitince kuruluyordu → TTS kapalıysa döngü hiç
             # dönmüyordu.
             self._konusma_bitince_duplex_devam()
+            if sonra:
+                sonra()
             return
         engine = self.controller.config.get('tts_engine', 'gtts')
         try:
@@ -1578,6 +1577,8 @@ class TauMainWindow(QMainWindow):
         # QTimer.singleShot hiç ateşlemez (üstelik _on_wake_word UI'ye dokunur).
         # finished_signal ana thread'e kuyruklu gelir; tetik oradan kurulur.
         worker.finished_signal.connect(self._konusma_bitince_duplex_devam)
+        if sonra:
+            worker.finished_signal.connect(lambda _s=None: sonra())
         self._track_worker(worker)
         worker.start()
 
@@ -1618,6 +1619,31 @@ class TauMainWindow(QMainWindow):
     # ------------------------------------------------------------------
     # Güvenlik Onayı
     # ------------------------------------------------------------------
+    def _sesli_onay_sor(self):
+        """Sesle gelen komut onay kartında durdu → soruyu sesle sor, cevabı dinle.
+
+        Eskiden kart sessizce ekranda kalıyordu: canlı sesli sohbet dinlemeye
+        dönmüyor, tek seferlik sesli komutta da cevap ancak fareyle
+        verilebiliyordu (features/sesli_onay.py başlığı).
+        """
+        from features import sesli_onay
+        from features.duplex import OTURUM
+        soru = sesli_onay.onay_sorusu(self.pending_confirmation_cmd)
+        if OTURUM.aktif_mi():
+            # Canlı sohbet: konuşma bitince oturum zaten dinlemeye döner.
+            self._speak(soru)
+            return
+        # Tek seferlik sesli komut: soru bitince mikrofonu BİR KEZ aç.
+        self._speak(soru, sonra=lambda: QTimer.singleShot(300, self._onay_icin_dinle))
+
+    def _onay_icin_dinle(self):
+        """Bekleyen onay hâlâ duruyorsa cevabı bir kez dinler (sessizlik = cevap yok)."""
+        if not self.pending_confirmation_cmd:
+            return
+        if not SPEECH_AVAILABLE:
+            return
+        self._on_wake_detected()
+
     def _execute_pending_confirmation(self):
         cmd_to_run = self.pending_confirmation_cmd
         self.pending_confirmation_cmd = None
@@ -1689,9 +1715,15 @@ class TauMainWindow(QMainWindow):
         # 0. Bekleyen güvenlik onayı: SADECE tam eşleşme kabul edilir.
         #    Başka bir mesaj gelirse bekleyen komut güvenlik gereği iptal edilir.
         if self.pending_confirmation_cmd:
-            text_exact = text.lower().strip().rstrip(".!")
-            if text_exact in CONFIRM_PHRASES:
+            from features import sesli_onay
+            cevap = sesli_onay.onay_cevabi(text, self.pending_confirmation_cmd)
+            if cevap == 'onay':
                 self._execute_pending_confirmation()
+                return
+            if cevap == 'ret':
+                # "hayır" yeni komut DEĞİL: eskiden "yeni komut girildi" deyip
+                # cümleyi motora da veriyordu.
+                self._cancel_pending_confirmation(sesli_onay.IPTAL_MESAJI)
                 return
             self._cancel_pending_confirmation(
                 "🛡️ **GÜVENLİK:** Bekleyen onay, yeni bir komut girildiği için iptal edildi."
@@ -1753,6 +1785,8 @@ class TauMainWindow(QMainWindow):
             self.chat_view.add_confirmation_card(engine_ctx.security_message, _on_confirm, _on_cancel)
             self.ultron_focus_view.add_confirmation_card(engine_ctx.security_message, _on_confirm, _on_cancel)
             self._set_ai_state("idle")
+            if getattr(engine_ctx, 'input_type', 'text') == 'voice':
+                self._sesli_onay_sor()
             return
 
         # 3.5 🎯 Odak modu istekleri (zamanlayıcı ana pencerede yaşar)
@@ -2367,7 +2401,8 @@ class TauMainWindow(QMainWindow):
         from features.duplex import OTURUM
 
         if OTURUM.aktif_mi():
-            eylem, mesaj = OTURUM.kullanici_konustu(text)
+            eylem, mesaj = OTURUM.kullanici_konustu(
+                text, bekleyen_onay=getattr(self, 'pending_confirmation_cmd', None))
             if eylem != 'isle':
                 self._duplex_kararini_uygula(eylem, mesaj)
                 return

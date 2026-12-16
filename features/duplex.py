@@ -142,8 +142,13 @@ class DuplexOturumu:
             mesaj += f" {sebep}"
         return 'kapat', mesaj
 
-    def kullanici_konustu(self, metin: str):
-        """Mikrofondan metin geldi → (eylem, mesaj)."""
+    def kullanici_konustu(self, metin: str, bekleyen_onay: str = None):
+        """Mikrofondan metin geldi → (eylem, mesaj).
+
+        bekleyen_onay: ekranda cevap bekleyen onay kartının komutu. O sırada
+        "tamam" / "iptal" KARTA verilen cevaptır, oturumu kapatmaz (ikisi de
+        tek başına kapatma sözü — eskiden onay yerine sohbeti kapatıyordu).
+        """
         if not self.aktif_mi():
             return 'yoksay', None
         metin = (metin or '').strip()
@@ -153,7 +158,12 @@ class DuplexOturumu:
         self._sessizlik = 0
         self._hata = 0
 
-        if kapatma_istegi_mi(metin):
+        onaya_cevap = False
+        if bekleyen_onay:
+            from features.sesli_onay import onay_cevabi
+            onaya_cevap = onay_cevabi(metin, bekleyen_onay) is not None
+
+        if not onaya_cevap and kapatma_istegi_mi(metin):
             return self.kapat()
 
         bitti, mesaj = self._sure_doldu_mu()

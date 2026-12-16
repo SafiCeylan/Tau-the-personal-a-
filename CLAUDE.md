@@ -87,6 +87,7 @@ features/
   ajan_saglayici.py          🤖 Ajan sağlayıcıları: Ollama /api/chat tools + Claude (anthropic
                              SDK). `saglayici_sec` → kapali / yerel / hibrit
   ses_kapisi.py              🎙️ Mikrofondan duyulan ORTAM konuşması (TV) eylem tetiklemez
+  sesli_onay.py              🎙️ Onay kartına sözle cevap (evet/hayır kuralı + sesli soru)
   memory_rag.py              Mesaja EN ALAKALI hafızaları getirir (offline skor + ops. embedding)
   chat_learning.py           🧠 ÖĞRENME KATMANI — geçmiş sohbet arşivi (ayrı ogrenme.db):
                              FTS5 geri çağırma · örüntü çıkarımı · düzeltmeden öğrenme
@@ -323,6 +324,7 @@ Git izlemesinde OLMAYAN dosyalar: `config.json`, `user_data.json`, `app_cache.js
 | **Kibar sesli emir LLM'e düşerse ters iş yapar** | Söylerken emir kibar gelir ("Zen'i kapatır mısın", "chrome'u açar mısın"); niyet regex'i yalnız çıplak `kapat`/`aç` tanıyordu → cümle LLM'e düştü, LLM yalnız uygulama ADI döndürdü, `uygulama_calistir` komutu hep "X aç" kurdu. Canlı Konuş'ta (2 Kas) "bilgisayardan Zen'i kapatır mısın" → **Bilgisayar uygulaması BAŞLATILDI**. Artık `system_control.kibar_emri_sadelestir` kibar biçimi çıplak fiile indirir (niyet + araç), LLM yolunda fiil kullanıcının cümlesinden okunur, kapatma fiilli cümle HİÇBİR koşulda uygulama açmaz, tanınmayan uygulamada "hiçbir şeyi kapatmadım" denir. Kalıpları AÇIK yaz: çıplak `aç\w*` "açıkla/açığını" yakalar. `tests/test_kibar_emir.py` + yönlendirme tablosu kilitler. |
 | **Sesle gelen LLM tahmini eylem DEĞİLDİR** | Kısa ama yanlış duyulmuş cümle ortam kapısından (15 kelime) geçer; regex tanımayınca LLM niyet çözücü yine bir niyet UYDURUR ("…iş kuruş grubu" → CURRENCY). `ses_kapisi.tahmin_kapisi` (motorda 5.5): sesle gelen + `intent_source == 'llm'` + salt okuma/medya dışı niyet → YÜRÜMEZ. Kanonik komuta çevrilebiliyorsa (`X aç/kapat`, `X çal`) onay sorulur, `onay_komutu` o cümledir; çevrilemiyorsa "hiçbir şey yapmadım, tekrar söyler misin". Yazılı cümleye uygulanmaz. `TAHMINDE_YURUYEN_NIYETLER`'e yazan/gönderen/tıklayan niyet EKLEME. `tests/test_ses_kapisi.py` Tahmin* testleri kilitler. |
 | **Konuşma dilinde niyet doğru, iş yanlış olabilir** | 16 Ara: 55 doğal sesli komutta 9 kaçak ölçüldü; en kötüleri niyeti "doğru" görünüp YANLIŞ İŞ yapanlardı: "önceki şarkıyı aç" → `önceki şarkıyı` adlı UYGULAMA açılmaya çalışıldı; "biraz müzik aç" → indekste `biraz` arandı (sonra "biraz müzik" uygulaması); "not al yarın toplantı var" → takvime etkinlik yazıldı. Kural: müzik isteği (müzik/şarkı + aç/çal) dosya komutuna ve uygulama açmaya gitmez; dolgu ("biraz", "bana"…) şarkı adı değildir; `not al` takvimden önce gelir. `tests/test_konusma_dili.py` aracın YAPTIĞINI sınar — yönlendirme tablosu tek başına yetmez. |
+| **Sesle başlayan iş sesle bitmeli** | 16 Ara (kod okunarak): sesle verilen riskli komutun onay KARTI seslendirilmiyordu ve devam tetiği yalnız seslendirmeden sonra kurulduğu için canlı sesli sohbet karttan sonra dinlemeye HİÇ dönmüyordu; "tamam"/"iptal" tek başına kapatma sözü olduğu için onay yerine OTURUMU kapatıyordu; "hayır" "yeni komut girildi" diye bildirilip motora da veriliyordu. Artık `features/sesli_onay.py`: kart sesle sorulur (tek seferlik seste mikrofon bir kez açılır), onay beklerken `kullanici_konustu(bekleyen_onay=)` "tamam/iptal"i karta bırakır, ret temiz iptal edilir. Onay kuralı SIKI kalır (onay sözü ya da onay + aynı komut). `tests/test_sesli_onay.py` kilitler. |
 
 ---
 
@@ -351,6 +353,7 @@ arşivde son tur 13 Kas, Canlı Konuş'ta yalnız 5 tur (2 Kas). O 5 turun ikisi
 İkincisi için **tahmin kapısı** eklendi: sesle gelen cümlede niyeti LLM tahmin ettiyse salt okuma/medya dışındaki
 eylemler yürümez — onay sorulur ya da tekrar istenir (tuzaklar tablosu).
 Üçüncü tur: doğal söyleyişler ölçüldü (55 cümlede 9 kaçak → düzeltildi, tuzaklar tablosu "Konuşma dilinde"). **1141 test yeşil.**
+Seste onay: sesle gelen komutun onay kartı artık sesle soruluyor ve sözle cevaplanıyor (tuzaklar tablosu "Sesle başlayan iş"). **1161 test yeşil.**
 exe 16 Ara 18:49 temiz main kopyasından derlenip UltronApp'e dağıtıldı (başka işin commit'siz panel dosyaları içinde YOK); yeni kod PYZ'de doğrulandı. ⚠️ Gerçek sesle canlıda denenmedi.
 
 ### ⚙️ 4 Kas — Çekirdek Ayarları ekranı sıfırdan (bölümler + arama)

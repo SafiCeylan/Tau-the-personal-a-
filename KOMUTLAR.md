@@ -669,6 +669,16 @@ Onay kartı geldiğinde butona basmak yerine yazabilirsin:
 - `hayır` / `iptal` / `vazgeç` — iptal
 - Başka bir şey yazarsan bekleyen onay iptal olur ve yeni mesajın komut olarak işlenir.
 
+## 🎙️ BİLGİSAYARDA SESLE ONAY
+
+Komutu sesle verdiysen ve onay kartı açıldıysa Ultron soruyu sesli sorar
+("Emin olmak istiyorum: chrome kapat. Yapayım mı? Evet ya da hayır de.") ve
+mikrofonu cevabın için bir kez açar. Canlı sesli sohbette zaten dinlemeye devam eder.
+- `evet` / `tamam` / `olur` / `evet yap` / `aynen` — onay
+- `hayır` / `iptal` / `vazgeç` / `yapma` / `gerek yok` / `yanlış` — iptal (yeni komut sayılmaz)
+- Onay beklerken söylenen `tamam` ve `iptal` karta gider, canlı sohbeti kapatmaz.
+  Sohbeti kapatmak için `dur` de.
+
 ---
 *Bu dosya: `KOMUTLAR.md` — proje kökünde durur, yeni özellik eklendikçe güncellenir.*
 
