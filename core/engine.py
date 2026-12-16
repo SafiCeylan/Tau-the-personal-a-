@@ -175,6 +175,29 @@ class UltronCoreEngine:
             ctx = self.l10_llm.process(ctx, allow_llm=allow_llm)
             return self.l14_response.process(ctx)
 
+        # 5.5 TAHMİN KAPISI — sesle gelen cümlede niyeti regex değil LLM bulduysa
+        #     bu bir tahmindir (çoğu kez yanlış duyulmuş cümle). Salt okuma
+        #     dışındaki niyetler yürümez: ya onay sorulur ya tekrar istenir.
+        #     (features/ses_kapisi.py — "…iş kuruş grubu" → döviz, "düzeni kapatır
+        #     mısın" → Bilgisayar uygulaması başlatıldı.)
+        if input_type == "voice":
+            from features.ses_kapisi import tahmin_kapisi
+            karar = tahmin_kapisi(raw_input, ctx.intent, ctx.intent_source, ctx.llm_entities)
+            if karar is not None:
+                komut, mesaj = karar
+                ctx.execution_result = mesaj
+                if komut:
+                    ctx.security_level = "CONFIRM"
+                    ctx.security_score = 60
+                    ctx.security_message = mesaj
+                    ctx.onay_komutu = komut
+                    ctx.execution_success = False
+                else:
+                    # "Başarılı" çıktı: mesaj kullanıcıya gösterilir, LLM'e düşmez
+                    # (düşerse model komutu yapmış gibi anlatabilir).
+                    ctx.execution_success = True
+                return self.l14_response.process(ctx)
+
         # 6. Security Analyzer (0-100+ Risk Rating)
         ctx = self.l6_security.process(ctx)
 

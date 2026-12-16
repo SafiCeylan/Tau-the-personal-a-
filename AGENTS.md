@@ -321,6 +321,7 @@ Git izlemesinde OLMAYAN dosyalar: `config.json`, `user_data.json`, `app_cache.js
 | **Ollama araç şeması bağlamı taşırır** | ~38 araç şeması ≈4k token; varsayılan bağlam penceresinde Ollama BAŞTAN keser ve sistem talimatı sessizce kaybolur. Ajan isteği `num_ctx` 8192 gönderir. |
 | **QtWebEngineWidgets QApplication'dan ÖNCE** | `ui.tau_window` import eden test modülleri, başka modül QApplication'ı önceden kurduysa toplanamıyor. `tests/conftest.py` WebEngine'i her şeyden önce yükler; `unittest` ile tek modül koşarken diye modülün başında da import edilir. |
 | **Kibar sesli emir LLM'e düşerse ters iş yapar** | Söylerken emir kibar gelir ("Zen'i kapatır mısın", "chrome'u açar mısın"); niyet regex'i yalnız çıplak `kapat`/`aç` tanıyordu → cümle LLM'e düştü, LLM yalnız uygulama ADI döndürdü, `uygulama_calistir` komutu hep "X aç" kurdu. Canlı Konuş'ta (2 Kas) "bilgisayardan Zen'i kapatır mısın" → **Bilgisayar uygulaması BAŞLATILDI**. Artık `system_control.kibar_emri_sadelestir` kibar biçimi çıplak fiile indirir (niyet + araç), LLM yolunda fiil kullanıcının cümlesinden okunur, kapatma fiilli cümle HİÇBİR koşulda uygulama açmaz, tanınmayan uygulamada "hiçbir şeyi kapatmadım" denir. Kalıpları AÇIK yaz: çıplak `aç\w*` "açıkla/açığını" yakalar. `tests/test_kibar_emir.py` + yönlendirme tablosu kilitler. |
+| **Sesle gelen LLM tahmini eylem DEĞİLDİR** | Kısa ama yanlış duyulmuş cümle ortam kapısından (15 kelime) geçer; regex tanımayınca LLM niyet çözücü yine bir niyet UYDURUR ("…iş kuruş grubu" → CURRENCY). `ses_kapisi.tahmin_kapisi` (motorda 5.5): sesle gelen + `intent_source == 'llm'` + salt okuma/medya dışı niyet → YÜRÜMEZ. Kanonik komuta çevrilebiliyorsa (`X aç/kapat`, `X çal`) onay sorulur, `onay_komutu` o cümledir; çevrilemiyorsa "hiçbir şey yapmadım, tekrar söyler misin". Yazılı cümleye uygulanmaz. `TAHMINDE_YURUYEN_NIYETLER`'e yazan/gönderen/tıklayan niyet EKLEME. `tests/test_ses_kapisi.py` Tahmin* testleri kilitler. |
 
 ---
 
@@ -345,7 +346,10 @@ Git izlemesinde OLMAYAN dosyalar: `config.json`, `user_data.json`, `app_cache.js
 Ses durumunun dökümü: config'te `wake_enabled`/`tts_enabled` KAPALI (masaüstünde "Hey Ultron" ve sesli cevap yok);
 arşivde son tur 13 Kas, Canlı Konuş'ta yalnız 5 tur (2 Kas). O 5 turun ikisi yanlış eylemdi:
 "bilgisayardan düzeni (Zen'i) kapatır mısın" → Bilgisayar uygulaması açıldı; "…iş kuruş grubu" (bozuk STT) → döviz.
-İlki düzeltildi (tuzaklar tablosu, "Kibar sesli emir"). **1128 test yeşil.** ⚠️ exe derlenmedi, canlıda denenmedi.
+İlki düzeltildi (tuzaklar tablosu, "Kibar sesli emir").
+İkincisi için **tahmin kapısı** eklendi: sesle gelen cümlede niyeti LLM tahmin ettiyse salt okuma/medya dışındaki
+eylemler yürümez — onay sorulur ya da tekrar istenir (tuzaklar tablosu). **1136 test yeşil.**
+⚠️ exe derlenmedi, canlıda denenmedi.
 
 ### ⚙️ 4 Kas — Çekirdek Ayarları ekranı sıfırdan (bölümler + arama)
 Kullanıcı: "ayarlar ekranını sıfırdan yaz, parça parça alanlara böl, istediğim şeyi tek

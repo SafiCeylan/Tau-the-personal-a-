@@ -160,3 +160,71 @@ class ArayuzTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+# ---------------------------------------------------------------------------
+# TAHMİN KAPISI — yanlış duyulan KISA cümle LLM tahminiyle eyleme dönmez
+# ---------------------------------------------------------------------------
+class TahminKurallariTest(unittest.TestCase):
+
+    def test_regex_niyeti_hic_engellenmez(self):
+        self.assertIsNone(ses_kapisi.tahmin_kapisi("chrome kapat", "SYSTEM_CONTROL", "regex", {}))
+
+    def test_salt_okuma_tahmini_yurur(self):
+        for n in ("CURRENCY", "WEATHER", "GENERAL_CONVERSATION", "MEDIA_CONTROL"):
+            self.assertIsNone(ses_kapisi.tahmin_kapisi("…", n, "llm", {}), n)
+
+    def test_uygulama_tahmini_onaya_doner_ve_fiili_korur(self):
+        komut, mesaj = ses_kapisi.tahmin_kapisi(
+            "bilgisayardan düzeni kapatır mısın", "SYSTEM_CONTROL", "llm", {"app_name": "bilgisayar"})
+        self.assertEqual(komut, "bilgisayar kapat")
+        self.assertIn("düzeni kapatır mısın", mesaj)
+        komut, _ = ses_kapisi.tahmin_kapisi(
+            "tarayıcıyı açar mısın", "SYSTEM_CONTROL", "llm", {"app_name": "chrome"})
+        self.assertEqual(komut, "chrome aç")
+
+    def test_sarki_tahmini_onaya_doner(self):
+        komut, _ = ses_kapisi.tahmin_kapisi("bana motivasyon şarkısı koy", "PLAY_MUSIC", "llm",
+                                            {"song_title": "motivasyon"})
+        self.assertEqual(komut, "motivasyon çal")
+
+    def test_kanonige_cevrilemeyen_eylem_hic_yapilmaz(self):
+        komut, mesaj = ses_kapisi.tahmin_kapisi("iş kuruş grubu", "FINANCE_TRACK", "llm", {})
+        self.assertEqual(komut, "")
+        self.assertIn("hiçbir şey yapmadım", mesaj)
+
+
+class TahminMotorTest(unittest.TestCase):
+    """Motor uçtan uca: LLM niyeti taklit edilir, araç YÜRÜMEMELİ."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.motor = _motor()
+        cls.motor.config['llm_intent_enabled'] = True
+        cls.motor.l3_intent.config = cls.motor.config
+
+    def _isle(self, metin, tahmin, input_type="voice"):
+        with patch('features.llm_intent.llm_intent_coz', return_value=tahmin), \
+                patch.object(self.motor.l12_exec, 'process',
+                             side_effect=lambda ctx, **kw: ctx) as yurut:
+            ctx = self.motor.process(metin, input_type=input_type)
+        return ctx, yurut
+
+    def test_sesli_tahmin_yurumez_onay_ister(self):
+        ctx, yurut = self._isle("bilgisayardan düzeni kapatıyor musun",
+                                ("SYSTEM_CONTROL", {"app_name": "bilgisayar"}))
+        yurut.assert_not_called()
+        self.assertEqual(ctx.security_level, "CONFIRM")
+        self.assertEqual(ctx.onay_komutu, "bilgisayar kapat")
+
+    def test_sesli_cevrilemeyen_tahmin_tekrar_istenir(self):
+        ctx, yurut = self._isle("iş kuruş grubu yaz", ("NOTE_TAKE", {}))
+        yurut.assert_not_called()
+        self.assertTrue(ctx.execution_success)
+        self.assertIn("Tekrar söyler misin", ctx.final_output)
+
+    def test_yazili_tahmin_eskisi_gibi_yurur(self):
+        ctx, yurut = self._isle("tarayıcıyı açıversene",
+                                ("SYSTEM_CONTROL", {"app_name": "chrome"}), input_type="text")
+        self.assertEqual(ctx.intent_source, "llm")
+        yurut.assert_called_once()
