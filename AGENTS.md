@@ -341,7 +341,7 @@ Git izlemesinde OLMAYAN dosyalar: `config.json`, `user_data.json`, `app_cache.js
 
 ---
 
-## 📊 Durum (son güncelleme: 4 Kas 2026 — Çekirdek Ayarları sıfırdan; exe derlendi 4 Kas 21:34)
+## 📊 Durum (son güncelleme: 16 Ara 2026 — sesle yönetim düzeltmeleri; exe derlendi 16 Ara 18:49)
 
 ### 🎙️ 10 Ara — Sesle yönetim: kibar emir "kapat"ı "aç"a çeviriyordu
 Ses durumunun dökümü: config'te `wake_enabled`/`tts_enabled` KAPALI (masaüstünde "Hey Ultron" ve sesli cevap yok);
@@ -351,7 +351,7 @@ arşivde son tur 13 Kas, Canlı Konuş'ta yalnız 5 tur (2 Kas). O 5 turun ikisi
 İkincisi için **tahmin kapısı** eklendi: sesle gelen cümlede niyeti LLM tahmin ettiyse salt okuma/medya dışındaki
 eylemler yürümez — onay sorulur ya da tekrar istenir (tuzaklar tablosu).
 Üçüncü tur: doğal söyleyişler ölçüldü (55 cümlede 9 kaçak → düzeltildi, tuzaklar tablosu "Konuşma dilinde"). **1141 test yeşil.**
-⚠️ exe derlenmedi, canlıda denenmedi.
+exe 16 Ara 18:49 temiz main kopyasından derlenip UltronApp'e dağıtıldı (başka işin commit'siz panel dosyaları içinde YOK); yeni kod PYZ'de doğrulandı. ⚠️ Gerçek sesle canlıda denenmedi.
 
 ### ⚙️ 4 Kas — Çekirdek Ayarları ekranı sıfırdan (bölümler + arama)
 Kullanıcı: "ayarlar ekranını sıfırdan yaz, parça parça alanlara böl, istediğim şeyi tek
