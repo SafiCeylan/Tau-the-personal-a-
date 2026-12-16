@@ -50,6 +50,7 @@ class KanalBaglami:
     son_uygulama: Optional[str] = None
     son_konu: Optional[str] = None
     son_intent: Optional[str] = None
+    son_komut: Optional[str] = None
     guncelleme: float = field(default_factory=time.time)
 
     def bayat_mi(self, simdi: Optional[float] = None) -> bool:
@@ -59,7 +60,7 @@ class KanalBaglami:
         return {
             "son_dosya": self.son_dosya, "son_kisi": self.son_kisi,
             "son_uygulama": self.son_uygulama, "son_konu": self.son_konu,
-            "son_intent": self.son_intent,
+            "son_intent": self.son_intent, "son_komut": self.son_komut,
         }
 
 

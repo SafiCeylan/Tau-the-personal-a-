@@ -165,6 +165,10 @@ YONLENDIRME_TABLOSU = [
     ("yarın sabah 9da beni uyar", "CREATE_REMINDER"),
     ("bu hangi şarkı", "PLAY_MUSIC"),                 # PLAY_MUSIC → çalan şarkı bilgisi
     ("ss al", "SCREENSHOT"),
+    # "sesi aç" FILE_TRANSFER'e düşüyordu ("ses" indekste aranıyordu, 16 Ara)
+    ("sesi aç", "SET_VOLUME"),
+    ("bilgisayarın sesini aç", "SET_VOLUME"),
+    ("sesi biraz daha aç", "SET_VOLUME"),
     # ...ve bunlara dokunulmadı
     ("yarın 14:00'te toplantı ekle", "CALENDAR"),
     ("uyarı mesajı ne demek", "GENERAL_CONVERSATION"),

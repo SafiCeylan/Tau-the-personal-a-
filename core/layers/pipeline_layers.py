@@ -249,7 +249,11 @@ class IntentAnalyzerLayer:
         #   uzantı geçmiyorsa müzik isteği dosya komutuna gitmez.
         muzik_istegi = bool(re.search(r'\b(müzik|şarkı|parça)\w*\s+(aç|çal|koy|oynat)\b', msg)) \
             and not re.search(r'\bdosya|\.\w{2,4}\b|\bmp3\b', msg)
-        dosya_plani = None if (hafif or muzik_istegi) else \
+        # "sesi aç" bir ses komutudur: "ses" kelimesi indekste aranıp dosya
+        # açılmaya çalışılıyordu (16 Ara, sesli takip ölçümünde bulundu).
+        ses_komutu = bool(re.search(r'^(?:\w+\s+)?(ses|sesi|sesini)\s+(?:(?:biraz|daha|da|bi|bir|tık|azıcık)\s+){0,3}'
+                                    r'(aç|kıs|yükselt|artır|azalt|düşür)\w*$', msg))
+        dosya_plani = None if (hafif or muzik_istegi or ses_komutu) else \
             dosya_niyeti_coz(ctx.normalized_input, getattr(ctx, 'kanal', 'desktop'))
         if dosya_plani:
             ctx.intent = "FILE_TRANSFER"

@@ -88,6 +88,7 @@ features/
                              SDK). `saglayici_sec` → kapali / yerel / hibrit
   ses_kapisi.py              🎙️ Mikrofondan duyulan ORTAM konuşması (TV) eylem tetiklemez
   sesli_onay.py              🎙️ Onay kartına sözle cevap (evet/hayır kuralı + sesli soru)
+  sesli_takip.py             🎙️ "ne dedin" / "bir daha" / "biraz daha kıs" — önceki tura dayanan cümle
   memory_rag.py              Mesaja EN ALAKALI hafızaları getirir (offline skor + ops. embedding)
   chat_learning.py           🧠 ÖĞRENME KATMANI — geçmiş sohbet arşivi (ayrı ogrenme.db):
                              FTS5 geri çağırma · örüntü çıkarımı · düzeltmeden öğrenme
@@ -166,7 +167,7 @@ tests/test_olu_referans.py   AST ile sınıfta TANIMSIZ `self._x` çağrıların
 `FOCUS_MODE` · `NOTE_TAKE` · `TIMER` · `CALCULATOR` · `TIME_DATE` · `KEYBOARD_INPUT` ·
 `SCREEN_READ` · `SCREEN_SELECT` · `SCREEN_CLICK` · `SCREEN_WATCH` · `DUPLEX_VOICE` ·
 `WINDOW_FOCUS` · `CALENDAR` · `MORNING_BRIEFING` · `EVENING_REPORT` · `ANALYSIS_REPORT` ·
-`LEARNING_REPORT` · `FINANCE_TRACK` · `GENERAL_CONVERSATION`
+`LEARNING_REPORT` · `FINANCE_TRACK` · `REPEAT_LAST` (motor 2.6, regex dışı) · `GENERAL_CONVERSATION`
 
 > **Sıra önemlidir.**
 > • `LEARNING_REPORT` ("ne öğrendin", "şunu unut: …", "önerilerin", "1. öneriyi uygula")
@@ -325,6 +326,7 @@ Git izlemesinde OLMAYAN dosyalar: `config.json`, `user_data.json`, `app_cache.js
 | **Sesle gelen LLM tahmini eylem DEĞİLDİR** | Kısa ama yanlış duyulmuş cümle ortam kapısından (15 kelime) geçer; regex tanımayınca LLM niyet çözücü yine bir niyet UYDURUR ("…iş kuruş grubu" → CURRENCY). `ses_kapisi.tahmin_kapisi` (motorda 5.5): sesle gelen + `intent_source == 'llm'` + salt okuma/medya dışı niyet → YÜRÜMEZ. Kanonik komuta çevrilebiliyorsa (`X aç/kapat`, `X çal`) onay sorulur, `onay_komutu` o cümledir; çevrilemiyorsa "hiçbir şey yapmadım, tekrar söyler misin". Yazılı cümleye uygulanmaz. `TAHMINDE_YURUYEN_NIYETLER`'e yazan/gönderen/tıklayan niyet EKLEME. `tests/test_ses_kapisi.py` Tahmin* testleri kilitler. |
 | **Konuşma dilinde niyet doğru, iş yanlış olabilir** | 16 Ara: 55 doğal sesli komutta 9 kaçak ölçüldü; en kötüleri niyeti "doğru" görünüp YANLIŞ İŞ yapanlardı: "önceki şarkıyı aç" → `önceki şarkıyı` adlı UYGULAMA açılmaya çalışıldı; "biraz müzik aç" → indekste `biraz` arandı (sonra "biraz müzik" uygulaması); "not al yarın toplantı var" → takvime etkinlik yazıldı. Kural: müzik isteği (müzik/şarkı + aç/çal) dosya komutuna ve uygulama açmaya gitmez; dolgu ("biraz", "bana"…) şarkı adı değildir; `not al` takvimden önce gelir. `tests/test_konusma_dili.py` aracın YAPTIĞINI sınar — yönlendirme tablosu tek başına yetmez. |
 | **Sesle başlayan iş sesle bitmeli** | 16 Ara (kod okunarak): sesle verilen riskli komutun onay KARTI seslendirilmiyordu ve devam tetiği yalnız seslendirmeden sonra kurulduğu için canlı sesli sohbet karttan sonra dinlemeye HİÇ dönmüyordu; "tamam"/"iptal" tek başına kapatma sözü olduğu için onay yerine OTURUMU kapatıyordu; "hayır" "yeni komut girildi" diye bildirilip motora da veriliyordu. Artık `features/sesli_onay.py`: kart sesle sorulur (tek seferlik seste mikrofon bir kez açılır), onay beklerken `kullanici_konustu(bekleyen_onay=)` "tamam/iptal"i karta bırakır, ret temiz iptal edilir. Onay kuralı SIKI kalır (onay sözü ya da onay + aynı komut). `tests/test_sesli_onay.py` kilitler. |
+| **Takip cümlesi önceki tura dayanır** | 16 Ara: 24 sesli takip cümlesinin ("ne dedin", "bir daha", "biraz daha kıs") 21'i yanlış yere gidiyordu — sohbete düşüyordu; "sesi biraz daha aç" FILE_TRANSFER'a, "biraz daha aç" uygulama açmaya. Ölçerken **"sesi aç"ın kendisinin de FILE_TRANSFER'a düştüğü** bulundu ("ses" indekste aranıyordu). `features/sesli_takip.py` niyetten ÖNCE çözer (motorda 2.6): son cevabı tekrar söyler (`REPEAT_LAST`, araç çalışmaz), göreli sesi `sesi kıs/aç`a çevirir (çıplak "daha" cümlesi yalnız son komut ses ise), "bir daha" yalnız `TEKRARLANABILIR` niyeti yineler. **Bu listeye mesaj/mail/dosya gönderen ya da uygulama açıp kapatan niyet EKLEME** — yanlış duyulmuş "bir daha" ikinci mesaj demektir. İkame bağlam notuyla yazılır. `tests/test_sesli_takip.py` kilitler. |
 
 ---
 
@@ -354,6 +356,7 @@ arşivde son tur 13 Kas, Canlı Konuş'ta yalnız 5 tur (2 Kas). O 5 turun ikisi
 eylemler yürümez — onay sorulur ya da tekrar istenir (tuzaklar tablosu).
 Üçüncü tur: doğal söyleyişler ölçüldü (55 cümlede 9 kaçak → düzeltildi, tuzaklar tablosu "Konuşma dilinde"). **1141 test yeşil.**
 Seste onay: sesle gelen komutun onay kartı artık sesle soruluyor ve sözle cevaplanıyor (tuzaklar tablosu "Sesle başlayan iş"). **1161 test yeşil.**
+Sesli takip: "ne dedin", "bir daha", "biraz daha kıs" önceki tura göre çözülüyor; "sesi aç" dosya komutuna düşmüyor (tuzaklar tablosu "Takip cümlesi"). **1176 test yeşil.**
 exe 16 Ara 18:49 temiz main kopyasından derlenip UltronApp'e dağıtıldı (başka işin commit'siz panel dosyaları içinde YOK); yeni kod PYZ'de doğrulandı. ⚠️ Gerçek sesle canlıda denenmedi.
 
 ### ⚙️ 4 Kas — Çekirdek Ayarları ekranı sıfırdan (bölümler + arama)

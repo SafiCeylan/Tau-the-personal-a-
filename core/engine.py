@@ -150,6 +150,15 @@ class UltronCoreEngine:
             if cevaplandi:
                 return self.l14_response.process(ctx)
 
+        # 2.6 SESLİ TAKİP — "ne dedin", "bir daha", "biraz daha kıs".
+        #     Önceki tura dayanan kısa cümleler niyet analizinden ÖNCE çözülür:
+        #     yoksa "sesi biraz daha aç" FILE_TRANSFER'a, "bir daha" sohbete düşer
+        #     (features/sesli_takip.py). Komuta çevrilen cümle normal akıştan
+        #     geçer ve ikame kullanıcıya bağlam notu olarak yazılır.
+        takip = self._takibi_coz(ctx)
+        if takip is not None:
+            return takip
+
         # 3. Intent Analyzer
         ctx = self.l3_intent.process(ctx)
 
@@ -502,6 +511,35 @@ class UltronCoreEngine:
             ctx.baglam_notlari = notlar
         return ctx
 
+    def _takibi_coz(self, ctx):
+        """Takip cümlesi doğrudan cevaplandıysa bitmiş ctx, değilse None.
+        Komuta çevrildiyse ctx yerinde değiştirilir ve None döner."""
+        try:
+            from features import sesli_takip
+            baglam = BAGLAM.getir(ctx.kanal)
+            karar = sesli_takip.coz(
+                ctx.normalized_input,
+                son_intent=getattr(baglam, 'son_intent', None),
+                son_komut=getattr(baglam, 'son_komut', None),
+                gecmis=ctx.recent_context,
+            )
+        except Exception as e:
+            print(f"[Ultron Takip] Çözülemedi: {e}")
+            return None
+        if karar is None:
+            return None
+        if karar[0] == 'komut':
+            _, komut, not_ = karar
+            ctx.normalized_input = komut
+            ctx.baglam_notlari = list(ctx.baglam_notlari or []) + [not_]
+            return None
+        ctx.intent = "REPEAT_LAST"
+        ctx.intent_source = "takip"
+        ctx.execution_result = karar[1]
+        # "Başarılı" çıktı: gösterilir/söylenir, LLM'e düşmez.
+        ctx.execution_success = True
+        return self.l14_response.process(ctx)
+
     def _baglami_kaydet(self, ctx):
         """
         Konuşmanın durumunu günceller.
@@ -526,6 +564,11 @@ class UltronCoreEngine:
                 alici = self._aliciyi_coz(ctx)
                 if alici:
                     alanlar['son_kisi'] = alici
+
+            # "bir daha" ile yinelenebilecek son komut (yalnız güvenli niyetler)
+            from features.sesli_takip import TEKRARLANABILIR
+            if ctx.intent in TEKRARLANABILIR and ctx.normalized_input:
+                alanlar['son_komut'] = ctx.normalized_input
 
             if ctx.intent == "SYSTEM_CONTROL" and ctx.entities.get('app_name'):
                 alanlar['son_uygulama'] = ctx.entities['app_name']

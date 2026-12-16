@@ -679,6 +679,19 @@ mikrofonu cevabın için bir kez açar. Canlı sesli sohbette zaten dinlemeye de
 - Onay beklerken söylenen `tamam` ve `iptal` karta gider, canlı sohbeti kapatmaz.
   Sohbeti kapatmak için `dur` de.
 
+## 🔁 KISA TAKİP CÜMLELERİ (sesle ve yazıyla)
+
+```
+ne dedin / tekrar söyler misin / duyamadım   ← son cevabımı tekrar söylerim
+biraz daha kıs / daha da kıs / daha yüksek   ← son komut ses ise sesi bir adım daha değiştiririm
+sesi biraz daha aç                           ← her zaman ses komutu
+bir daha / tekrarla / aynısını yap           ← son komutu yinelerim
+```
+> "Bir daha" yalnız ses, medya, müzik, ekran görüntüsü, hava, döviz, saat,
+> hesap, tuş ve brifing komutlarını yineler. Mesaj, mail, dosya gönderme ya da
+> uygulama açıp kapatma güvenlik için yinelenmez; açıkça söylemen gerekir.
+> Hangi komutu yinelediğim cevabın başında yazar.
+
 ---
 *Bu dosya: `KOMUTLAR.md` — proje kökünde durur, yeni özellik eklendikçe güncellenir.*
 
