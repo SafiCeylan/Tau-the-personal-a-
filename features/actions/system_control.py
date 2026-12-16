@@ -236,7 +236,9 @@ def medya_komutu_algila(mesaj: str):
     if re.search(r'\b(çal|aç)\b', m) and any(
             k in m for k in ["şarkı", "müzik", "youtube", "parça", "albüm"]):
         # "müziği devam ettir/durdur" hariç — onlar kontroldür
-        if not any(k in m for k in ["devam", "durdur", "duraklat", "duraklat", "geç"]):
+        # "önceki/sonraki şarkıyı aç" da kontroldür — yoksa SYSTEM_CONTROL'e düşüp
+        # "önceki şarkıyı" adlı bir UYGULAMA açılmaya çalışılıyordu (16 Ara ölçümü).
+        if not any(k in m for k in ["devam", "durdur", "duraklat", "geç", "önceki", "sonraki"]):
             return None
 
     if any(k in m for k in ["sonraki şarkı", "şarkıyı geç", "diğer şarkı", "next",
@@ -667,7 +669,9 @@ def sistem_komutu_algila(mesaj: str, kanal: str = "desktop"):
     # 6. Evrensel Uygulama Açma / Başlatma (Zen, Claude, VS Code, Discord, Chrome, Spotify vb.)
     #    Kapatma fiili taşıyan cümle buraya HİÇ girmez: "açık olan X'i kapat"
     #    içinde "aç" geçiyor, tanınmayan X'i açmaya kalkıyordu.
-    if any(k in mesaj for k in ["aç", "başlat", "çalıştır"]) and not kapatma_istegi_var(mesaj):
+    #    "biraz müzik aç" bir müzik isteğidir, "biraz müzik" adlı uygulama değil.
+    if any(k in mesaj for k in ["aç", "başlat", "çalıştır"]) and not kapatma_istegi_var(mesaj) \
+            and not re.search(r'\b(müzik|şarkı|parça)\w*\s+(aç|çal|koy)\b', mesaj):
         app_name = mesaj
         for kw in ["aç", "başlat", "çalıştır", "uygulamasını", "uygulaması"]:
             app_name = app_name.replace(kw, "")
@@ -702,6 +706,10 @@ def sistem_komutu_algila(mesaj: str, kanal: str = "desktop"):
             sarki_sorgu = re.sub(r'\b(ile|müzikte|müzikten|üzerinden|oynat|çal)\b', ' ', sarki_sorgu)
         if sarki_sorgu.endswith("çal"):
             sarki_sorgu = sarki_sorgu[:-3]
+        # "biraz müzik aç" → "biraz" adlı şarkı ARANMAZ: dolgu kelimeleri atılır,
+        # geriye bir şey kalmazsa YouTube Music açılır.
+        sarki_sorgu = re.sub(r'\b(biraz|bi|bir|bana|bize|güzel|güzel bir|şöyle|hadi|lütfen|'
+                             r'şeyler|şey|rastgele|herhangi)\b', ' ', sarki_sorgu)
         sarki_sorgu = re.sub(r'\s+', ' ', sarki_sorgu).strip().strip("'").strip()
 
         if not sarki_sorgu:

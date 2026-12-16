@@ -223,7 +223,8 @@ def medya_derin_komutu_isle(mesaj: str) -> Optional[Dict[str, Any]]:
     m_lower = m.lower()
     
     # 1. Şu an ne çalıyor? / çalan şarkı ne?
-    if any(k in m_lower for k in ["ne çalıyor", "çalan şarkı", "hangi şarkı çalıyor", "çalan parça"]):
+    if any(k in m_lower for k in ["ne çalıyor", "çalan şarkı", "hangi şarkı", "çalan parça",
+                                 "bu şarkı ne", "şarkının adı", "bu ne şarkısı"]):
         status, res = calan_sarki_bilgisi()
         return {"tip": "direct", "sonuc": res}
         

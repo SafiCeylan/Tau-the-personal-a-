@@ -157,6 +157,17 @@ YONLENDIRME_TABLOSU = [
     ("bunu açıklar mısın", "GENERAL_CONVERSATION"),
     ("neler yapabilirsin", "GENERAL_CONVERSATION"),
     ("bir açığını buluruz", "GENERAL_CONVERSATION"),
+    # 🎙️ Konuşma dilindeki yaygın söyleyişler (16 Ara ölçümü, 55 cümlede 9 kaçak)
+    ("önceki şarkıyı aç", "MEDIA_CONTROL"),          # "önceki şarkıyı" UYGULAMASI açılıyordu
+    ("sonraki şarkıyı açar mısın", "MEDIA_CONTROL"),
+    ("biraz müzik aç", "PLAY_MUSIC"),                 # indekste "biraz" aranıyordu
+    ("not al yarın toplantı var", "NOTE_TAKE"),       # takvime etkinlik yazılıyordu
+    ("yarın sabah 9da beni uyar", "CREATE_REMINDER"),
+    ("bu hangi şarkı", "PLAY_MUSIC"),                 # PLAY_MUSIC → çalan şarkı bilgisi
+    ("ss al", "SCREENSHOT"),
+    # ...ve bunlara dokunulmadı
+    ("yarın 14:00'te toplantı ekle", "CALENDAR"),
+    ("uyarı mesajı ne demek", "GENERAL_CONVERSATION"),
 ]
 
 

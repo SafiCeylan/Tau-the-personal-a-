@@ -322,6 +322,7 @@ Git izlemesinde OLMAYAN dosyalar: `config.json`, `user_data.json`, `app_cache.js
 | **QtWebEngineWidgets QApplication'dan ÖNCE** | `ui.tau_window` import eden test modülleri, başka modül QApplication'ı önceden kurduysa toplanamıyor. `tests/conftest.py` WebEngine'i her şeyden önce yükler; `unittest` ile tek modül koşarken diye modülün başında da import edilir. |
 | **Kibar sesli emir LLM'e düşerse ters iş yapar** | Söylerken emir kibar gelir ("Zen'i kapatır mısın", "chrome'u açar mısın"); niyet regex'i yalnız çıplak `kapat`/`aç` tanıyordu → cümle LLM'e düştü, LLM yalnız uygulama ADI döndürdü, `uygulama_calistir` komutu hep "X aç" kurdu. Canlı Konuş'ta (2 Kas) "bilgisayardan Zen'i kapatır mısın" → **Bilgisayar uygulaması BAŞLATILDI**. Artık `system_control.kibar_emri_sadelestir` kibar biçimi çıplak fiile indirir (niyet + araç), LLM yolunda fiil kullanıcının cümlesinden okunur, kapatma fiilli cümle HİÇBİR koşulda uygulama açmaz, tanınmayan uygulamada "hiçbir şeyi kapatmadım" denir. Kalıpları AÇIK yaz: çıplak `aç\w*` "açıkla/açığını" yakalar. `tests/test_kibar_emir.py` + yönlendirme tablosu kilitler. |
 | **Sesle gelen LLM tahmini eylem DEĞİLDİR** | Kısa ama yanlış duyulmuş cümle ortam kapısından (15 kelime) geçer; regex tanımayınca LLM niyet çözücü yine bir niyet UYDURUR ("…iş kuruş grubu" → CURRENCY). `ses_kapisi.tahmin_kapisi` (motorda 5.5): sesle gelen + `intent_source == 'llm'` + salt okuma/medya dışı niyet → YÜRÜMEZ. Kanonik komuta çevrilebiliyorsa (`X aç/kapat`, `X çal`) onay sorulur, `onay_komutu` o cümledir; çevrilemiyorsa "hiçbir şey yapmadım, tekrar söyler misin". Yazılı cümleye uygulanmaz. `TAHMINDE_YURUYEN_NIYETLER`'e yazan/gönderen/tıklayan niyet EKLEME. `tests/test_ses_kapisi.py` Tahmin* testleri kilitler. |
+| **Konuşma dilinde niyet doğru, iş yanlış olabilir** | 16 Ara: 55 doğal sesli komutta 9 kaçak ölçüldü; en kötüleri niyeti "doğru" görünüp YANLIŞ İŞ yapanlardı: "önceki şarkıyı aç" → `önceki şarkıyı` adlı UYGULAMA açılmaya çalışıldı; "biraz müzik aç" → indekste `biraz` arandı (sonra "biraz müzik" uygulaması); "not al yarın toplantı var" → takvime etkinlik yazıldı. Kural: müzik isteği (müzik/şarkı + aç/çal) dosya komutuna ve uygulama açmaya gitmez; dolgu ("biraz", "bana"…) şarkı adı değildir; `not al` takvimden önce gelir. `tests/test_konusma_dili.py` aracın YAPTIĞINI sınar — yönlendirme tablosu tek başına yetmez. |
 
 ---
 
@@ -348,7 +349,8 @@ arşivde son tur 13 Kas, Canlı Konuş'ta yalnız 5 tur (2 Kas). O 5 turun ikisi
 "bilgisayardan düzeni (Zen'i) kapatır mısın" → Bilgisayar uygulaması açıldı; "…iş kuruş grubu" (bozuk STT) → döviz.
 İlki düzeltildi (tuzaklar tablosu, "Kibar sesli emir").
 İkincisi için **tahmin kapısı** eklendi: sesle gelen cümlede niyeti LLM tahmin ettiyse salt okuma/medya dışındaki
-eylemler yürümez — onay sorulur ya da tekrar istenir (tuzaklar tablosu). **1136 test yeşil.**
+eylemler yürümez — onay sorulur ya da tekrar istenir (tuzaklar tablosu).
+Üçüncü tur: doğal söyleyişler ölçüldü (55 cümlede 9 kaçak → düzeltildi, tuzaklar tablosu "Konuşma dilinde"). **1141 test yeşil.**
 ⚠️ exe derlenmedi, canlıda denenmedi.
 
 ### ⚙️ 4 Kas — Çekirdek Ayarları ekranı sıfırdan (bölümler + arama)

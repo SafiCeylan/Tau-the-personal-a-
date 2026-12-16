@@ -86,7 +86,7 @@ def hatirlatma_algila(mesaj):
     mesaj_lower = mesaj.lower()
 
     # Hatırlatma anahtar kelimeleri
-    hatirlatma_keywords = ['hatırlat', 'hatırla', 'kur', 'ayarla', 'oluştur', 'uyandır', 'alarm']
+    hatirlatma_keywords = ['hatırlat', 'hatırla', 'kur', 'ayarla', 'oluştur', 'uyandır', 'alarm', 'uyar']
     is_reminder_command = any(keyword in mesaj_lower for keyword in hatirlatma_keywords)
 
     # Zaman ifadelerini ve karşılık gelen timedelta fonksiyonlarını tanımla
@@ -181,6 +181,10 @@ def hatirlatma_algila(mesaj):
             kalip = rf'\b{k}\w*\b' if len(keyword) >= 5 else rf'\b{k}\b'
             hatirlatma_metni = re.sub(kalip, ' ', hatirlatma_metni)
 
+        # Konuşma dilinin dolgusu: "yarın sabah 9'da beni uyar" → metin 'sabah beni'
+        # olarak kaydediliyordu. Tam kelime silinir ("sabahki" korunur).
+        hatirlatma_metni = re.sub(r'\b(sabah|öğlen|beni|bana|uyarır mısın|uyarsana)\b', ' ',
+                                  hatirlatma_metni)
         hatirlatma_metni = hatirlatma_metni.strip()
         hatirlatma_metni = re.sub(r"^['’]?(te|ta|de|da)\b", '', hatirlatma_metni).strip()
         hatirlatma_metni = re.sub(r'\s+', ' ', hatirlatma_metni).strip(" ,.'’")

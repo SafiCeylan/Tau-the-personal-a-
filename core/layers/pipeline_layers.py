@@ -216,7 +216,9 @@ class IntentAnalyzerLayer:
         # gerekçe): "takvimi göster" cümlesindeki "göster" fiili dosya arama
         # fiilidir ve indekste "takvim" adlı bir dosya varsa komut oraya kaçar.
         # Kapı DAR: "hatırlat"/"zamanla" geçen cümlelere el koymaz.
-        if takvim_niyeti_algila(ctx.normalized_input):
+        #   "not al yarın toplantı var" bir NOTTUR: takvime "not al toplantı"
+        #   adlı etkinlik yazılıyordu (16 Ara ölçümü).
+        if takvim_niyeti_algila(ctx.normalized_input) and not not_niyeti_algila(msg):
             ctx.intent = "CALENDAR"
             ctx.confidence = 0.93
             return ctx
@@ -242,7 +244,12 @@ class IntentAnalyzerLayer:
         # çünkü "staj raporunu anneme mail at" cümlesi ikisine birden benziyor.
         # Karar `dosya_niyeti_coz` içinde veriliyor: zayıf sinyalli cümlelerde
         # indekste eşleşme yoksa niyet ALINMAZ, mesaj akışı bozulmaz.
-        dosya_plani = None if hafif else \
+        #   "biraz müzik aç" bir müzik isteğidir: "müzik" dosya türü sayılıp
+        #   indekste "biraz" aranıyordu (16 Ara ölçümü). Cümlede "dosya" ya da
+        #   uzantı geçmiyorsa müzik isteği dosya komutuna gitmez.
+        muzik_istegi = bool(re.search(r'\b(müzik|şarkı|parça)\w*\s+(aç|çal|koy|oynat)\b', msg)) \
+            and not re.search(r'\bdosya|\.\w{2,4}\b|\bmp3\b', msg)
+        dosya_plani = None if (hafif or muzik_istegi) else \
             dosya_niyeti_coz(ctx.normalized_input, getattr(ctx, 'kanal', 'desktop'))
         if dosya_plani:
             ctx.intent = "FILE_TRANSFER"
@@ -299,7 +306,8 @@ class IntentAnalyzerLayer:
             # "indirilenlerdeki son pdf'i aç" — SYSTEM_CONTROL'dan ÖNCE ("aç" çakışır)
             ctx.intent = "FILE_SEARCH"
             ctx.confidence = 0.90
-        elif 'ekran görüntüsü' in msg or 'ekranın fotoğrafı' in msg or 'screenshot' in msg:
+        elif 'ekran görüntüsü' in msg or 'ekranın fotoğrafı' in msg or 'screenshot' in msg or \
+                re.search(r'\bss\s+(al|at|çek)\b', msg):
             ctx.intent = "SCREENSHOT"
             ctx.confidence = 0.95
         elif ekran_niyeti_algila(msg):
@@ -349,14 +357,17 @@ class IntentAnalyzerLayer:
             # PLAY_MUSIC'ten ÖNCE olmalı — "şarkıyı geç" yeni oynatma değildir.
             ctx.intent = "MEDIA_CONTROL"
             ctx.confidence = 0.95
-        elif any(k in msg for k in ["müzik çal", "şarkı çal", "müzik aç", "şarkı aç", "youtube music", "spotify'da", "spotify'de", "spotify da", "ne çalıyor", "çalan şarkı", "şarkı sözü", "sözlerini bul"]) or \
+        elif any(k in msg for k in ["müzik çal", "şarkı çal", "müzik aç", "şarkı aç", "youtube music", "spotify'da", "spotify'de", "spotify da", "ne çalıyor", "çalan şarkı", "şarkı sözü", "sözlerini bul",
+                                    "hangi şarkı", "bu şarkı ne", "şarkının adı", "bu ne şarkısı"]) or \
                 (re.search(r'\b(çal|oynat)\b', msg) and any(k in msg for k in ["şarkı", "müzik", "spotify", "youtube"])) or \
                 msg.endswith(" çal") or msg.endswith(" oynat"):
             # "Gülpembe oynat" → yeni oynatma. ("oynat" medya kontrol listesinden
             # çıkarıldı; oradayken cümleyi MEDIA_CONTROL kapıp toggle'a çeviriyordu.)
             ctx.intent = "PLAY_MUSIC"
             ctx.confidence = 0.95
-        elif any(k in msg for k in ["hatırlat", "hatırlatıcı", "alarm"]):
+        elif any(k in msg for k in ["hatırlat", "hatırlatıcı", "alarm"]) or \
+                re.search(r'\b(beni\s+)?uyar(ır\s+m[ıi]s[ıi]n|sana)?\b', msg):
+            # "yarın sabah 9'da beni uyar" — konuşma dilinin hatırlatması.
             ctx.intent = "CREATE_REMINDER"
             ctx.confidence = 0.90
         # ⌨️ KLAVYE: AÇIK tuş isteği şart — çıplak kelime yetmez.
